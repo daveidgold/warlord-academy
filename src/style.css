@@ -254,3 +254,26 @@ button.small { padding: 4px 10px; font-size: .9rem; }
   .dialogue .portrait { width: 64px; height: 64px; font-size: 42px; border-radius: 14px; }
   .dialogue .text { font-size: 1.15rem; }
 }
+
+/* v0.3 gear */
+.gear-tabs { display: flex; gap: 8px; margin: 10px 0; }
+.gear-tabs button { flex: 1; min-height: 48px; }
+.gear-note { min-height: 1.4em; color: var(--good); font-weight: 600; margin-bottom: 6px; }
+.gear-team, .gear-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.gear button { min-height: 44px; }
+.char-head, .item-head { display: flex; align-items: center; gap: 12px; }
+.portrait-big { font-size: 3.4rem; line-height: 1; }
+.slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+.slot { display: flex; flex-direction: column; gap: 2px; min-height: 64px; padding: 6px; font-size: .85rem; text-align: center; justify-content: center; }
+.slot-label { color: var(--muted); font-size: .75rem; }
+.slot-item { font-weight: 600; }
+.slot.empty { background: transparent; border-style: dashed; color: var(--muted); }
+.stat-block { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.stat { white-space: nowrap; }
+.up { color: var(--good); }
+.down { color: var(--enemy); }
+.picker { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; margin: 10px 0; }
+.pick { text-align: left; min-height: 56px; }
+.pick.current { border-color: var(--gold); }
+.item-card .primary { width: 100%; margin-top: 8px; }
+@media (max-width: 480px) { .gear-tabs button { padding: 8px 4px; font-size: .9rem; } }

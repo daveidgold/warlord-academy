@@ -6,6 +6,7 @@ import { sfx } from '../sfx';
 import { dialogue, h, mount, setHeroName } from '../ui';
 import { canSpeak, englishVoices, speak } from '../speech';
 import { runBattle } from './battle';
+import { gearScreen } from './gear';
 
 export function titleScreen(): void {
   const existing = load();
@@ -185,6 +186,7 @@ function academy(s: Save): void {
     voicePicker(),
     h('div', { class: 'row' },
       h('button', { class: 'primary', onclick: () => worldMap(s) }, '◂ Back to map'),
+      h('button', { onclick: () => gearScreen(s, () => academy(s)) }, '🎒 Gear & Crafting'),
       h('button', { class: 'danger small', onclick: () => {
         if (confirmReset()) { wipe(); titleScreen(); }
       } }, 'Start over')),
