@@ -1,12 +1,13 @@
 import { ANIMALS, STARTERS } from '../data/units';
-import { ACADEMY_INTRO, IRONHOLD, Place, VILLAGE_TALK } from '../data/world';
+import { ACADEMY_INTRO, Place, VILLAGE_TALK } from '../data/world';
 import { Save, load, newSave, store, wipe } from '../state';
 import { settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
-import { dialogue, h, mount, setHeroName } from '../ui';
+import { confetti, dialogue, h, mount, setHeroName } from '../ui';
 import { canSpeak, englishVoices, speak } from '../speech';
 import { runBattle } from './battle';
 import { gearScreen } from './gear';
+import { overworld } from './overworld';
 
 export function titleScreen(): void {
   const existing = load();
@@ -50,43 +51,16 @@ async function newGame(): Promise<void> {
   }
 }
 
-const isOpen = (s: Save, p: Place) => !p.requires || s.cleared.includes(p.requires);
+export const isOpen = (s: Save, p: Place) => !p.requires || s.cleared.includes(p.requires);
 
+/** The world map is now a walk-around overworld. */
 export function worldMap(s: Save): void {
   setHeroName(s.name);
-  const c = IRONHOLD;
-  const map = h('div', { class: 'worldmap' });
-  // Roads between places, drawn in order.
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 100 100');
-  svg.setAttribute('preserveAspectRatio', 'none');
-  for (let i = 1; i < c.places.length; i++) {
-    const a = c.places[i - 1], b = c.places[i];
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    Object.entries({ x1: a.x, y1: a.y, x2: b.x, y2: b.y }).forEach(([k, v]) => line.setAttribute(k, String(v)));
-    line.setAttribute('class', isOpen(s, b) ? 'road open' : 'road');
-    svg.append(line);
-  }
-  map.append(svg);
-  for (const p of c.places) {
-    const open = isOpen(s, p);
-    const done = s.cleared.includes(p.id);
-    map.append(h('button', {
-      class: `place ${p.kind}${open ? '' : ' locked'}${done ? ' done' : ''}`,
-      style: `left:${p.x}%;top:${p.y}%`,
-      disabled: !open,
-      onclick: () => visit(s, p),
-    }, h('span', { class: 'icon' }, open ? p.icon : '🔒'), h('span', { class: 'label' }, p.name + (done && p.kind === 'battle' ? ' ✓' : ''))));
-  }
-  mount(h('div', { class: 'scene' },
-    hud(s),
-    h('h2', {}, `${c.name}: ${c.theme}`),
-    map,
-    h('p', { class: 'hint' }, nextHint(s)),
-  ));
+  overworld(s);
 }
+export const worldMapReturn = worldMap;
 
-function nextHint(s: Save): string {
+export function nextHint(s: Save): string {
   if (!s.cleared.includes('village')) return 'Visit Millbrook Village to hear what\'s happening.';
   if (!s.cleared.includes('thornwood')) return 'Raiders hold Thornwood Pass. Go free it!';
   if (!s.cleared.includes('keep')) return 'Storm the gates of Ironhold Keep!';
@@ -110,7 +84,7 @@ export function hud(s: Save): HTMLElement {
   );
 }
 
-async function visit(s: Save, p: Place): Promise<void> {
+export async function visit(s: Save, p: Place): Promise<void> {
   if (p.kind === 'home') return academy(s);
   if (p.kind === 'town') {
     const screen = h('div', { class: 'scene village-bg' }, h('h2', {}, p.name));
@@ -142,6 +116,7 @@ async function visit(s: Save, p: Place): Promise<void> {
       s.factsSeen.push(recruit.species!);
     }
     store(s);
+    confetti();
     mount(h('div', { class: 'scene rewards' },
       h('h1', {}, '🏆 Victory!'),
       h('div', { class: 'reward-row' }, `💰 +${gold} gold`, h('small', {}, ` (${result.correct} power-ups × 5 bonus)`)),

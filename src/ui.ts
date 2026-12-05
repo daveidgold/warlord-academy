@@ -137,3 +137,17 @@ export function modal(...content: Node[]): { el: HTMLElement; close: () => void 
   root().append(el);
   return { el: card, close: () => el.remove() };
 }
+
+/** Victory confetti made of emoji. */
+export function confetti(n = 40): void {
+  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const bits = ['🎉', '⭐', '✨', '🪙', '🎊', '💎'];
+  for (let i = 0; i < n; i++) {
+    const el = h('span', { class: 'confetti' }, bits[i % bits.length]);
+    el.style.left = `${Math.random() * 100}vw`;
+    el.style.animationDuration = `${1.8 + Math.random() * 1.6}s`;
+    el.style.animationDelay = `${Math.random() * 0.6}s`;
+    document.body.append(el);
+    setTimeout(() => el.remove(), 4200);
+  }
+}

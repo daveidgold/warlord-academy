@@ -277,3 +277,101 @@ button.small { padding: 4px 10px; font-size: .9rem; }
 .pick.current { border-color: var(--gold); }
 .item-card .primary { width: 100%; margin-top: 8px; }
 @media (max-width: 480px) { .gear-tabs button { padding: 8px 4px; font-size: .9rem; } }
+
+/* ===== Overworld (walk-around map) ===== */
+.ow-scene { --ot: clamp(44px, calc((min(100vw, 1100px) - 24px) / 11), 72px); }
+.ow-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mp-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.mp-chip { display: flex; align-items: center; gap: 4px; background: var(--panel); padding: 3px 8px; border-radius: 99px; font-size: .9rem; }
+.mp-mini { width: 34px; height: 6px; background: #0008; border-radius: 3px; overflow: hidden; display: inline-block; }
+.mp-mini span { display: block; height: 100%; background: linear-gradient(90deg, #4f8cff, #7fd3ff); }
+.ow-viewport {
+  position: relative; overflow: hidden; height: min(68vh, calc(var(--ot) * 9)); border-radius: 18px;
+  border: 4px solid #8a6d3b; box-shadow: inset 0 0 60px #0006, 0 8px 24px #0006; outline: none; touch-action: manipulation;
+  background: #2d5a2a;
+}
+.ow-world {
+  position: absolute; left: 0; top: 0; display: grid;
+  grid-template-columns: repeat(var(--cols), var(--ot)); grid-template-rows: repeat(var(--rows), var(--ot));
+  transition: transform .18s linear; will-change: transform;
+}
+.ow-tile { position: relative; display: grid; place-items: center; cursor: pointer; }
+.ow-grass { background:
+  radial-gradient(circle at 25% 30%, #ffffff10 0 6%, transparent 7%),
+  radial-gradient(circle at 70% 65%, #00000012 0 8%, transparent 9%),
+  #6fa84f; }
+.ow-grass.v1 { background-color: #69a14a; }
+.ow-grass.v2 { background-color: #74ad53; }
+.ow-grass.v3 { background-color: #6aa64c; }
+.ow-path { background: radial-gradient(circle at 30% 40%, #fff2 0 5%, transparent 6%), radial-gradient(circle at 70% 70%, #0001 0 7%, transparent 8%), #cfae74;
+  box-shadow: inset 0 0 0 3px #b9965c55; }
+.ow-water { background: linear-gradient(120deg, #3f8fd0, #2f73b5 50%, #3f8fd0); background-size: 200% 200%; animation: water 4s ease-in-out infinite; }
+.ow-water.shore-top { box-shadow: inset 0 6px 0 #e6d6a0aa; }
+.ow-water.shore-bottom { box-shadow: inset 0 -6px 0 #e6d6a0aa; }
+@keyframes water { 50% { background-position: 100% 50%; } }
+.ow-bridge { background: repeating-linear-gradient(90deg, #9b6a3a 0 9px, #7d5129 9px 11px), #9b6a3a; box-shadow: inset 0 4px 0 #5e3b1c, inset 0 -4px 0 #5e3b1c; }
+.ow-forest { background: radial-gradient(circle at 50% 80%, #1f4d22 0 45%, transparent 46%), #3f7a35; }
+.ow-mountain { background: linear-gradient(180deg, #8d8a7c, #6d6b5f); }
+.ow-deco { font-size: calc(var(--ot) * .78); line-height: 1; filter: drop-shadow(0 5px 2px #0005); pointer-events: none; transform: translateY(-8%); }
+.ow-forest .ow-deco { font-size: calc(var(--ot) * .95); }
+.ow-mountain .ow-deco { font-size: calc(var(--ot) * 1.05); }
+.ow-deco.small { font-size: calc(var(--ot) * .38); filter: none; opacity: .9; }
+.ow-poi, .ow-actor {
+  position: absolute; left: 0; top: 0; width: var(--ot); height: var(--ot);
+  transform: translate(calc(var(--x) * var(--ot)), calc(var(--y) * var(--ot)));
+  display: grid; place-items: center;
+}
+.ow-poi { cursor: pointer; z-index: 2; }
+.ow-poi-icon { font-size: calc(var(--ot) * .82); filter: drop-shadow(0 6px 3px #0006); line-height: 1; }
+.ow-poi.k-academy .ow-poi-icon, .ow-poi.k-battle .ow-poi-icon { font-size: calc(var(--ot) * 1.05); }
+.ow-poi-label {
+  position: absolute; top: calc(100% - 8px); white-space: nowrap; font-size: .72rem; font-weight: 700;
+  background: #0f1320d9; padding: 2px 7px; border-radius: 99px; pointer-events: none;
+}
+.ow-poi.locked .ow-poi-icon { filter: grayscale(1) brightness(.7); }
+.ow-poi.danger::before { content: ''; position: absolute; inset: 6%; border-radius: 50%; border: 3px solid var(--enemy); animation: ring 1.4s infinite; }
+.ow-poi.k-stone::before { content: ''; position: absolute; inset: 10%; border-radius: 50%; background: radial-gradient(circle, #6fb6ffaa, transparent 70%); animation: glow 2s ease-in-out infinite; }
+.ow-poi.k-chest .ow-poi-icon { animation: bob 2.4s ease-in-out infinite; }
+.ow-poi.done .ow-poi-label { color: var(--good); }
+@keyframes ring { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
+@keyframes glow { 50% { transform: scale(1.2); opacity: .5; } }
+@keyframes bob { 50% { transform: translateY(-5px); } }
+.ow-actor { z-index: 3; transition: transform .15s linear; pointer-events: none; }
+.ow-actor span:first-child { font-size: calc(var(--ot) * .78); filter: drop-shadow(0 4px 2px #0006); line-height: 1; display: inline-block; }
+.ow-actor.player span:first-child { transform: scaleX(var(--face, 1)); }
+.ow-actor.player.hop span:first-child { animation: hop .15s ease-out; }
+@keyframes hop { 50% { translate: 0 -18%; } }
+.ow-actor.partner { z-index: 2; transition-duration: .22s; }
+.ow-actor.partner span { font-size: calc(var(--ot) * .62) !important; }
+.ow-clouds {
+  position: absolute; inset: 0; pointer-events: none; opacity: .35;
+  background: radial-gradient(ellipse 120px 50px at 20% 30%, #fff8, transparent 70%), radial-gradient(ellipse 160px 60px at 70% 60%, #fff6, transparent 70%);
+  background-size: 900px 500px; animation: clouds 60s linear infinite;
+}
+@keyframes clouds { to { background-position: 900px 0; } }
+.ow-toast {
+  position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 40; background: #0f1320f2;
+  border: 2px solid var(--gold); border-radius: 14px; padding: 10px 16px; font-size: 1.1rem; animation: drop .3s ease-out;
+}
+@keyframes drop { from { transform: translate(-50%, -20px); opacity: 0; } }
+.big-choice { font-size: 1.25rem; padding: 16px; }
+
+/* ===== Battle: MP and livelier animation ===== */
+.mpbar { position: absolute; bottom: -4px; left: 12%; width: 76%; height: 5px; background: #0008; border-radius: 3px; overflow: hidden; }
+.mpfill { display: block; height: 100%; background: linear-gradient(90deg, #4f8cff, #7fd3ff); transition: width .3s; }
+.float.mp { color: #8fd0ff; }
+button.focus { background: #1f5a6e; border-color: #4fb6d6; }
+.unit .emoji { animation: idle 2.2s ease-in-out infinite; animation-delay: var(--bob, 0s); }
+@keyframes idle { 50% { translate: 0 -3px; } }
+.unit.lunge { transform: translate(calc((var(--x) + var(--lx, 0)) * var(--tile)), calc((var(--y) + var(--ly, 0)) * var(--tile))); transition: transform .12s ease-in; z-index: 4; }
+.unit.hit { transform: translate(calc((var(--x) + var(--kx, 0)) * var(--tile)), calc((var(--y) + var(--ky, 0)) * var(--tile))); }
+.unit.hit .emoji { filter: brightness(2.2) saturate(.3); }
+.unit.dead { animation: ko .5s ease-in forwards; opacity: 1; }
+@keyframes ko { 0% { opacity: 1; } 40% { opacity: 1; rotate: 0deg; } 100% { opacity: 0; rotate: 200deg; scale: .2; } }
+.projectile {
+  position: absolute; left: 0; top: 0; width: var(--tile); height: var(--tile); display: grid; place-items: center; z-index: 6;
+  transform: translate(calc(var(--x) * var(--tile)), calc(var(--y) * var(--tile))) rotate(var(--rot, 0rad));
+  transition: transform .25s linear; font-size: calc(var(--tile) * .5); pointer-events: none;
+}
+.confetti { position: fixed; top: -40px; font-size: 1.6rem; pointer-events: none; z-index: 50; animation: fall linear forwards; }
+@keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }

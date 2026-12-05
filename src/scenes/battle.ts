@@ -10,6 +10,10 @@ import { nextQuestion, recordAnswer } from '../questions/engine';
 import { Save, store } from '../state';
 import { h, mount, wait, dialogue } from '../ui';
 import { ask } from './question';
+import { applyGear, count, ensureGear } from '../gear/gear';
+import { HERB_POTION, MP_TONIC, ITEMS } from '../gear/items';
+import { FOCUS_GAIN, POWER_COST, getMp, mpMax, setMp, teamIds } from '../mp';
+import { dist } from '../battle/logic';
 
 export interface BattleResult {
   won: boolean;
@@ -22,7 +26,10 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const make = (d: UnitDef, team: 'ally' | 'enemy', x: number, y: number): Unit =>
     ({ uid: uid++, def: d, team, x, y, hp: d.hp, maxHp: d.hp, stunned: false });
 
-  const allies = [HERO, ...save.party.map((id) => ANIMALS[id])];
+  ensureGear(save);
+  const allyIds = teamIds(save);
+  const baseDef = (id: string): UnitDef => (id === 'hero' ? { ...HERO, name: save.name || 'You' } : ANIMALS[id]);
+  const allies = allyIds.map((id) => applyGear(baseDef(id), save.equipment?.[id]));
   const b: Battle = {
     map: def.map,
     w: def.map[0].length,
@@ -32,8 +39,12 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       ...def.enemies.map((e) => make(ENEMIES[e.id], 'enemy', e.x, e.y)),
     ],
   };
-  const hero = b.units[0];
-  hero.def = { ...HERO, name: save.name || 'You' };
+  allyIds.forEach((id, i) => {
+    const u = b.units[i];
+    u.key = id;
+    u.maxMp = mpMax(save, id);
+    u.mp = getMp(save, id);
+  });
 
   let correct = 0, asked = 0;
 
@@ -55,7 +66,9 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   for (const u of b.units) {
     const el = h('div', { class: `unit ${u.team}` },
       h('span', { class: 'emoji' }, u.def.emoji),
-      h('span', { class: 'hpbar' }, h('span', { class: 'hpfill' })));
+      h('span', { class: 'hpbar' }, h('span', { class: 'hpfill' })),
+      u.team === 'ally' ? h('span', { class: 'mpbar' }, h('span', { class: 'mpfill' })) : '');
+    el.style.setProperty('--bob', `${(u.uid % 5) * 0.3}s`);
     sprites.set(u.uid, el);
     board.append(el);
   }
@@ -80,6 +93,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       el.classList.toggle('dead', u.hp <= 0);
       el.classList.toggle('stunned', u.stunned);
       (el.querySelector('.hpfill') as HTMLElement).style.width = `${(100 * u.hp) / u.maxHp}%`;
+      const mpf = el.querySelector('.mpfill') as HTMLElement | null;
+      if (mpf && u.maxMp) mpf.style.width = `${(100 * (u.mp ?? 0)) / u.maxMp}%`;
     }
   };
   const say = (msg: string) => {
@@ -119,7 +134,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const showInfo = (u: Unit) => {
     info.replaceChildren(
       h('div', { class: 'who-big' }, `${u.def.emoji} ${u.def.name}`),
-      h('div', { class: 'sub' }, `${u.def.species ? u.def.species + ' · ' : ''}${u.def.role} · HP ${u.hp}/${u.maxHp}`),
+      h('div', { class: 'sub' }, `${u.def.species ? u.def.species + ' · ' : ''}${u.def.role} · ❤️ ${u.hp}/${u.maxHp}${u.maxMp ? ` · 🔷 ${u.mp}/${u.maxMp} MP` : ''}`),
       u.team === 'ally' ? h('div', { class: 'sub' }, `⚡ ${u.def.power.name}: ${u.def.power.desc}`) : '',
     );
   };
@@ -164,6 +179,39 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       actions.replaceChildren(...opts.map((o) =>
         h('button', { class: o.cls ?? '', disabled: !!o.disabled, onclick: () => { actions.replaceChildren(); resolve(o.value); } }, o.label)));
     });
+
+  // ---------- attack animations ----------
+  const animateAttack = async (u: Unit, target: Unit) => {
+    if (reducedMotion()) return;
+    const el = sprites.get(u.uid)!;
+    if (dist(u, target) > 1) {
+      const shot = h('span', { class: 'projectile' }, u.def.flying ? '🪶' : '➹');
+      shot.style.setProperty('--x', String(u.x));
+      shot.style.setProperty('--y', String(u.y));
+      shot.style.setProperty('--rot', `${Math.atan2(target.y - u.y, target.x - u.x)}rad`);
+      board.append(shot);
+      void shot.offsetWidth;
+      shot.style.setProperty('--x', String(target.x));
+      shot.style.setProperty('--y', String(target.y));
+      await wait(260);
+      shot.remove();
+    } else {
+      el.style.setProperty('--lx', String(Math.sign(target.x - u.x) * 0.35));
+      el.style.setProperty('--ly', String(Math.sign(target.y - u.y) * 0.35));
+      el.classList.add('lunge');
+      await wait(160);
+      el.classList.remove('lunge');
+    }
+    const t = sprites.get(target.uid)!;
+    t.style.setProperty('--kx', String(Math.sign(target.x - u.x) * 0.12));
+    t.style.setProperty('--ky', String(Math.sign(target.y - u.y) * 0.12));
+  };
+  const gainMp = (u: Unit, n: number) => {
+    const before = u.mp ?? 0;
+    u.mp = Math.min(u.maxMp ?? 0, before + n);
+    if (u.mp > before) float(u, `+${u.mp - before} MP`, 'mp');
+    draw();
+  };
 
   // ---------- tutorial (first battle only, once) ----------
   const tutorialOn = def.id === 'thornwood' && !save.flags?.tutorialDone;
@@ -219,11 +267,45 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const targets = targetsFrom(b, u, u);
       const choice = await choose([
         { label: '⚔️ Attack', value: 'attack', disabled: !targets.length },
-        { label: `⚡ ${u.def.power.name}`, value: 'power', disabled: !targets.length, cls: 'power' },
+        { label: `⚡ ${u.def.power.name} · ${POWER_COST} MP`, value: 'power', disabled: !targets.length || (u.mp ?? 0) < POWER_COST, cls: 'power' },
+        { label: '🧘 Focus: answer for MP', value: 'focus', disabled: (u.mp ?? 0) >= (u.maxMp ?? 0), cls: 'focus' },
+        { label: `🧪 Potion (${count(save, HERB_POTION) + count(save, MP_TONIC)})`, value: 'item', disabled: !count(save, HERB_POTION) && !count(save, MP_TONIC) },
         { label: start.x === u.x && start.y === u.y ? '↩️ Move again' : '↩️ Undo move', value: 'undo' },
         { label: '⏸ Wait', value: 'wait' },
       ]);
       if (choice === 'wait') return;
+      if (choice === 'focus') {
+        const q = nextQuestion(Math.random, save.progress);
+        const { right } = await ask(q, 'Focus (+MP)');
+        asked++;
+        if (right) correct++;
+        save.progress[q.subject] = recordAnswer(save.progress[q.subject], right);
+        sfx.heal();
+        gainMp(u, right ? FOCUS_GAIN.right : FOCUS_GAIN.wrong);
+        say(`${u.def.name} focuses and gains MP.`);
+        store(save);
+        return;
+      }
+      if (choice === 'item') {
+        const pick = await choose([
+          { label: `🌿 Herb Potion: +15 ❤️ (${count(save, HERB_POTION)})`, value: HERB_POTION, disabled: !count(save, HERB_POTION) || u.hp >= u.maxHp },
+          { label: `🔷 MP Tonic: +5 MP (${count(save, MP_TONIC)})`, value: MP_TONIC, disabled: !count(save, MP_TONIC) || (u.mp ?? 0) >= (u.maxMp ?? 0) },
+          { label: '✖ Back', value: 'back' },
+        ]);
+        if (pick === 'back') continue;
+        const it = ITEMS[pick];
+        save.inventory![pick] -= 1;
+        if (!save.inventory![pick]) delete save.inventory![pick];
+        if (it.stats.hp) {
+          const amt = Math.min(u.maxHp - u.hp, it.stats.hp);
+          u.hp += amt;
+          showHits([{ target: u, amount: amt, kind: 'heal' }]);
+        }
+        if (it.stats.mp) { sfx.heal(); gainMp(u, it.stats.mp); }
+        say(`${u.def.name} uses a ${it.name}.`);
+        store(save);
+        return;
+      }
       if (choice === 'undo') {
         u.x = start.x; u.y = start.y; draw();
         return allyTurn(u);
@@ -235,6 +317,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const target = targets.find((t) => t.x === pos.x && t.y === pos.y)!;
       let right = false, hinted = false;
       if (choice === 'power') {
+        u.mp = (u.mp ?? 0) - POWER_COST;
+        draw();
         sfx.power();
         const q = nextQuestion(Math.random, save.progress);
         ({ right, hinted } = await ask(q, u.def.power.name));
@@ -244,6 +328,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         store(save);
       }
       const powered = choice === 'power' && right;
+      await animateAttack(u, target);
       const hits = resolveAttack(b, u, target, { power: choice === 'power', correct: right, hinted });
       say(choice === 'power'
         ? `${u.def.name} uses ${u.def.power.name}${powered ? ' at FULL POWER' : ''}!`
@@ -265,6 +350,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     draw();
     await wait(350);
     if (plan.target) {
+      await animateAttack(u, plan.target);
       const hits = resolveAttack(b, u, plan.target, { power: false, correct: false });
       say(`${u.def.name} attacks ${plan.target.def.name}.`);
       burst(plan.target, 'none', false);
@@ -298,6 +384,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   }
 
   const won = outcome(b) === 'win';
+  for (const u of b.units) if (u.key) setMp(save, u.key, u.mp ?? 0);
+  store(save);
   actions.replaceChildren();
   (won ? sfx.victory : sfx.defeat)();
   await wait(400);

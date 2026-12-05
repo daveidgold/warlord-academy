@@ -1,0 +1,320 @@
+import { ANIMALS } from '../data/units';
+import { IRONHOLD } from '../data/world';
+import {
+  MERCHANT_LINES, OVERWORLD, PIP_FACTS, POIS, Poi, START, findPath, poiAt, walkable,
+} from '../data/overworld';
+import { ITEMS } from '../gear/items';
+import { ensureGear } from '../gear/gear';
+import { STUDY_GAIN, addTeamMp, getMp, mpMax, teamFull, teamIds } from '../mp';
+import { nextQuestion, recordAnswer } from '../questions/engine';
+import { reducedMotion } from '../settings';
+import { sfx } from '../sfx';
+import { Save, store } from '../state';
+import { dialogue, h, modal, mount, setHeroName, wait } from '../ui';
+import { gearScreen } from './gear';
+import { ask } from './question';
+import { hud, isOpen, nextHint, visit, worldMapReturn } from './screens';
+
+// Stable pseudo-random per tile, for natural-looking variety.
+const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
+
+const TREES = ['🌲', '🌳', '🌲', '🌲'];
+const FLOWERS = ['🌼', '🌷', '🌸', '🌻'];
+
+function tileView(x: number, y: number): HTMLElement {
+  const c = OVERWORLD[y][x];
+  const n = hash(x, y);
+  const near = (ch: string) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => OVERWORLD[y + dy]?.[x + dx] === ch);
+  let cls = 'ow-grass';
+  let deco = '';
+  if (c === '=' ) cls = 'ow-path';
+  else if (c === '~') cls = 'ow-water';
+  else if (c === '#') cls = 'ow-bridge';
+  else if (c === 'T') { cls = 'ow-forest'; deco = TREES[n % TREES.length]; }
+  else if (c === 'M') { cls = 'ow-mountain'; deco = n % 3 ? '⛰️' : '🏔️'; }
+  else if (c === 'h') { cls = 'ow-grass'; deco = n % 2 ? '🏠' : '🏡'; }
+  else if (c === ',') deco = FLOWERS[n % FLOWERS.length];
+  const el = h('div', { class: `ow-tile ${cls} v${n % 4}` }, deco ? h('span', { class: `ow-deco${c === ',' ? ' small' : ''}` }, deco) : '');
+  if (c === '~' || c === '#') {
+    const [r, l, d, u] = near('~').map((w, i) => w || OVERWORLD[y + [0, 0, 1, -1][i]]?.[x + [1, -1, 0, 0][i]] === '#');
+    if (!u) el.classList.add('shore-top');
+    if (!d) el.classList.add('shore-bottom');
+    if (!l) el.classList.add('shore-left');
+    if (!r) el.classList.add('shore-right');
+  }
+  return el;
+}
+
+const POI_ICON: Record<Poi['kind'], string> = {
+  academy: '🏫', elder: '👵', merchant: '🛒', friend: '🐿️', chest: '🧰', stone: '🗿', battle: '⚔️',
+};
+
+function poiIcon(s: Save, p: Poi): string {
+  if (p.id === 'keep') return '🏰';
+  if (p.id === 'thornwood') return s.cleared.includes('thornwood') ? '🏕️' : '🐺';
+  if (p.kind === 'chest' && s.opened?.includes(p.id)) return '📭';
+  return POI_ICON[p.kind];
+}
+
+export function overworld(s: Save): void {
+  ensureGear(s);
+  setHeroName(s.name);
+  const pos = { ...(s.pos ?? START) };
+  const W = OVERWORLD[0].length, H = OVERWORLD.length;
+
+  const world = h('div', { class: 'ow-world', style: `--cols:${W};--rows:${H}` });
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = tileView(x, y);
+    t.dataset.x = String(x);
+    t.dataset.y = String(y);
+    world.append(t);
+  }
+  const place = (el: HTMLElement, x: number, y: number) => {
+    el.style.setProperty('--x', String(x));
+    el.style.setProperty('--y', String(y));
+  };
+  for (const p of POIS) {
+    const wp = p.place ? IRONHOLD.places.find((q) => q.id === p.place) : undefined;
+    const locked = wp ? !isOpen(s, wp) : false;
+    const done = p.kind === 'battle' && s.cleared.includes(p.place!);
+    const el = h('div', { class: `ow-poi k-${p.kind}${locked ? ' locked' : ''}${done ? ' done' : ''}${p.kind === 'battle' && !locked && !done ? ' danger' : ''}` },
+      h('span', { class: 'ow-poi-icon' }, poiIcon(s, p)),
+      h('span', { class: 'ow-poi-label' }, p.name + (locked ? ' 🔒' : done ? ' ✓' : '')));
+    place(el, p.x, p.y);
+    world.append(el);
+  }
+  const partnerId = s.party[s.party.length - 1];
+  const partner = h('div', { class: 'ow-actor partner' }, h('span', {}, ANIMALS[partnerId]?.emoji ?? ''));
+  const player = h('div', { class: 'ow-actor player' }, h('span', {}, '🧒'), h('span', { class: 'ow-shadow' }));
+  world.append(partner, player);
+  const clouds = h('div', { class: 'ow-clouds' });
+  const viewport = h('div', { class: 'ow-viewport', tabindex: 0, 'aria-label': 'World map. Use arrow keys or tap to walk.' }, world, clouds);
+  const toast = h('div', { class: 'ow-toast', hidden: true });
+
+  const mpRow = h('div', { class: 'mp-row' }, ...teamIds(s).map((id) => {
+    const emoji = id === 'hero' ? '🧒' : ANIMALS[id].emoji;
+    const pct = (100 * getMp(s, id)) / mpMax(s, id);
+    return h('span', { class: 'mp-chip', title: 'MP' }, emoji,
+      h('span', { class: 'mp-mini' }, h('span', { style: `width:${pct}%` })),
+      `${getMp(s, id)}`);
+  }));
+
+  mount(h('div', { class: 'scene ow-scene' },
+    hud(s),
+    h('div', { class: 'ow-head' }, h('h2', {}, 'Ironhold'), mpRow),
+    viewport,
+    toast,
+    h('p', { class: 'hint' }, `${nextHint(s)} · Walk with arrow keys or tap a spot.`),
+  ));
+
+  // The partner animal trails one step behind; start it on a free tile next to you.
+  const trail: { x: number; y: number }[] = [];
+  const beside = [[-1, 0], [1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: pos.x + dx, y: pos.y + dy }))
+    .find((c) => walkable(c.x, c.y) && !poiAt(c.x, c.y));
+  let partnerPos = beside ?? { ...pos };
+  let facing = 1;
+  const camera = () => {
+    const tile = player.offsetWidth || 56;
+    const vw = viewport.clientWidth, vh = viewport.clientHeight;
+    const cx = Math.max(Math.min(vw / 2 - (pos.x + 0.5) * tile, 0), vw - W * tile);
+    const cy = Math.max(Math.min(vh / 2 - (pos.y + 0.5) * tile, 0), vh - H * tile);
+    world.style.transform = `translate(${cx}px, ${cy}px)`;
+  };
+  const drawActors = () => {
+    place(player, pos.x, pos.y);
+    place(partner, partnerPos.x, partnerPos.y);
+    player.style.setProperty('--face', String(facing));
+    camera();
+  };
+  drawActors();
+  requestAnimationFrame(camera);
+  const onResize = () => camera();
+  window.addEventListener('resize', onResize);
+
+  let busy = false;
+  let alive = true;
+  const leave = () => {
+    alive = false;
+    window.removeEventListener('resize', onResize);
+    document.removeEventListener('keydown', onKey);
+    s.pos = { ...pos };
+    store(s);
+  };
+
+  const showToast = (text: string) => {
+    toast.textContent = text;
+    toast.hidden = false;
+    setTimeout(() => (toast.hidden = true), 2600);
+  };
+
+  async function step(nx: number, ny: number): Promise<boolean> {
+    if (!walkable(nx, ny)) return false;
+    if (nx !== pos.x) facing = nx > pos.x ? -1 : 1;
+    trail.push({ ...pos });
+    if (trail.length > 8) trail.shift();
+    partnerPos = { ...pos };
+    pos.x = nx; pos.y = ny;
+    player.classList.remove('hop');
+    void player.offsetWidth;
+    player.classList.add('hop');
+    sfx.step();
+    drawActors();
+    await wait(reducedMotion() ? 60 : 150);
+    const p = poiAt(nx, ny);
+    if (p) {
+      await interact(p);
+      return false;
+    }
+    return true;
+  }
+
+  async function walkTo(tx: number, ty: number) {
+    if (busy) return;
+    const path = findPath(pos, { x: tx, y: ty });
+    if (!path) return;
+    busy = true;
+    for (const c of path) {
+      if (!alive || !(await step(c.x, c.y))) break;
+    }
+    busy = false;
+  }
+
+  /** Step back off a thing you visited so you don't re-trigger it. */
+  const backOff = () => {
+    const back = trail.pop();
+    if (back) {
+      pos.x = back.x; pos.y = back.y;
+      partnerPos = trail[trail.length - 1] ?? beside ?? partnerPos;
+      if (partnerPos.x === pos.x && partnerPos.y === pos.y) partnerPos = beside ?? partnerPos;
+    }
+    s.pos = { ...pos };
+    store(s);
+    drawActors();
+  };
+
+  async function interact(p: Poi) {
+    busy = true;
+    const scene = viewport.parentElement as HTMLElement;
+    const wp = p.place ? IRONHOLD.places.find((q) => q.id === p.place) : undefined;
+    if (wp && !isOpen(s, wp)) {
+      await dialogue([{ who: 'Signpost', text: `${p.name} is locked. ${nextHint(s)}` }], scene);
+      backOff();
+      busy = false;
+      return;
+    }
+    switch (p.kind) {
+      case 'academy':
+      case 'elder':
+        backOff(); leave();
+        return visit(s, wp!);
+      case 'battle': {
+        backOff();
+        const go = await choice(`Enter ${p.name}?`, ['⚔️ Fight!', 'Not yet']);
+        if (go === 0) { leave(); return visit(s, wp!); }
+        break;
+      }
+      case 'merchant': {
+        backOff();
+        await dialogue(MERCHANT_LINES, scene);
+        leave();
+        return gearScreen(s, () => worldMapReturn(s));
+      }
+      case 'friend':
+        backOff();
+        await dialogue(PIP_FACTS[Math.floor(Math.random() * PIP_FACTS.length)], scene);
+        break;
+      case 'chest':
+        backOff();
+        openChest(p);
+        break;
+      case 'stone':
+        backOff();
+        await studyStone();
+        break;
+    }
+    busy = false;
+  }
+
+  function openChest(p: Poi) {
+    s.opened ??= [];
+    if (s.opened.includes(p.id)) return showToast('This chest is empty.');
+    s.opened.push(p.id);
+    const l = p.loot ?? {};
+    s.supplies.wood += l.wood ?? 0;
+    s.supplies.herbs += l.herbs ?? 0;
+    s.supplies.iron += l.iron ?? 0;
+    s.gold += l.gold ?? 0;
+    const parts = [
+      l.gold ? `💰 ${l.gold}` : '', l.wood ? `🪵 ${l.wood}` : '', l.herbs ? `🌿 ${l.herbs}` : '', l.iron ? `⛓️ ${l.iron}` : '',
+    ];
+    for (const [id, n] of Object.entries(l.items ?? {})) {
+      s.inventory![id] = (s.inventory![id] ?? 0) + n;
+      parts.push(`${ITEMS[id].emoji} ${ITEMS[id].name}`);
+    }
+    store(s);
+    sfx.victory();
+    showToast(`🧰 You found: ${parts.filter(Boolean).join('  ')}`);
+    overworldRefresh();
+  }
+
+  async function studyStone() {
+    const scene = viewport.parentElement as HTMLElement;
+    if (teamFull(s)) {
+      await dialogue([{ who: 'Study Stone', text: 'Your team is full of MP. Come back after a battle!' }], scene);
+      return;
+    }
+    await dialogue([{ who: 'Study Stone', text: `Answer my questions. Each right answer gives your whole team ${STUDY_GAIN} MP.` }], scene);
+    let right = 0;
+    for (let i = 0; i < 3 && !teamFull(s); i++) {
+      const q = nextQuestion(Math.random, s.progress);
+      const a = await ask(q, `Study Stone (${i + 1} of 3)`);
+      s.progress[q.subject] = recordAnswer(s.progress[q.subject], a.right);
+      if (a.right) { right++; addTeamMp(s, STUDY_GAIN); }
+      store(s);
+    }
+    sfx.heal();
+    await dialogue([{ who: 'Study Stone', text: right ? `Well done! ${right} right. Your team feels stronger. 🔷` : 'Keep practicing. You can try again any time!' }], scene);
+    overworldRefresh();
+  }
+
+  function choice(question: string, options: string[]): Promise<number> {
+    return new Promise((resolve) => {
+      const { close } = modal(h('div', { class: 'q-prompt' }, question),
+        h('div', { class: 'choices' }, ...options.map((o, i) =>
+          h('button', { class: i === 0 ? 'primary big-choice' : 'big-choice', onclick: () => { close(); resolve(i); } }, o))));
+    });
+  }
+
+  function overworldRefresh() {
+    leave();
+    overworld(s);
+  }
+
+  const onKey = (e: KeyboardEvent) => {
+    if (busy || document.querySelector('.modal, .dialogue')) return;
+    const d: Record<string, [number, number]> = {
+      ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+      w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
+    };
+    const v = d[e.key];
+    if (!v) return;
+    e.preventDefault();
+    busy = true;
+    void step(pos.x + v[0], pos.y + v[1]).finally(() => { busy = false; });
+  };
+  document.addEventListener('keydown', onKey);
+
+  world.addEventListener('click', (e) => {
+    const t = (e.target as HTMLElement).closest('.ow-tile, .ow-poi') as HTMLElement | null;
+    if (!t || document.querySelector('.modal, .dialogue')) return;
+    let x: number, y: number;
+    if (t.classList.contains('ow-poi')) {
+      x = Number(t.style.getPropertyValue('--x'));
+      y = Number(t.style.getPropertyValue('--y'));
+    } else {
+      x = Number(t.dataset.x); y = Number(t.dataset.y);
+    }
+    void walkTo(x, y);
+  });
+  viewport.focus();
+}

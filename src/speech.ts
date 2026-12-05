@@ -62,8 +62,10 @@ export function speak(parts: string[], profile: VoiceProfile = NARRATOR): void {
   const synth = window.speechSynthesis;
   synth.cancel();
   const voice = pickVoice(profile.tone);
-  for (const p of parts) {
-    const u = new SpeechSynthesisUtterance(speakable(p));
+  // One sentence at a time gives natural pauses instead of a run-on robot voice.
+  const sentences = parts.flatMap((p) => speakable(p).match(/[^.!?]+[.!?]*/g) ?? [p]).map((t) => t.trim()).filter(Boolean);
+  for (const p of sentences) {
+    const u = new SpeechSynthesisUtterance(p);
     u.rate = profile.rate;
     u.pitch = profile.pitch;
     u.volume = 0.9;

@@ -11,6 +11,10 @@ export interface Unit {
   hp: number;
   maxHp: number;
   stunned: boolean;
+  /** Save id for allies ('hero' or animal id). */
+  key?: string;
+  mp?: number;
+  maxMp?: number;
 }
 
 export interface Battle {

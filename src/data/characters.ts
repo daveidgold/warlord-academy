@@ -19,3 +19,8 @@ export const CHARACTERS: Record<string, Character> = {
 
 export const characterFor = (who: string): Character =>
   CHARACTERS[who] ?? { portrait: '🙂', color: '#f2c14e', voice: { pitch: 1, rate: 0.9, tone: 'soft' } };
+
+CHARACTERS['Pip the Red Squirrel'] = { portrait: '🐿️', color: '#ff9b5e', title: 'Forest friend', voice: { pitch: 1.5, rate: 1.05, tone: 'bright' } };
+CHARACTERS['Tobin the Trader'] = { portrait: '🧔', color: '#e8c36a', title: 'Merchant', voice: { pitch: 0.95, rate: 0.95, tone: 'low' } };
+CHARACTERS['Study Stone'] = { portrait: '🗿', color: '#6fb6ff', title: 'Ancient stone', voice: { pitch: 0.7, rate: 0.8, tone: 'low' } };
+CHARACTERS['Signpost'] = { portrait: '🪧', color: '#d2b48c', title: '', voice: { pitch: 1, rate: 0.9, tone: 'soft' } };
