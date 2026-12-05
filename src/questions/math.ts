@@ -2,7 +2,7 @@ import { Question, Rng, randInt, withChoices } from './types';
 
 /** Wrong answers that look plausible: off by one, off by ten, etc. */
 function numberDistractors(rng: Rng, n: number, step = 10): string[] {
-  const pool = [n + 1, n - 1, n + step, n - step, n + 2, n - 2]
+  const pool = [...new Set([n + 1, n - 1, n + step, n - step, n + 2, n - 2, n + 3])]
     .filter((x) => x >= 0 && x !== n);
   const out: number[] = [];
   while (out.length < 3 && pool.length) {
@@ -10,6 +10,34 @@ function numberDistractors(rng: Rng, n: number, step = 10): string[] {
     out.push(pool.splice(i, 1)[0]);
   }
   return out.map(String);
+}
+
+/** Break numbers into place-value parts without giving the final answer. */
+export function addHint(a: number, b: number): string {
+  if (a + b <= 20) return `Start at ${Math.max(a, b)} and count up ${Math.min(a, b)} more on your fingers.`;
+  const parts = (n: number) => {
+    const h = Math.floor(n / 100) * 100, t = Math.floor((n % 100) / 10) * 10, o = n % 10;
+    return [h, t, o];
+  };
+  const [ah, at, ao] = parts(a), [bh, bt, bo] = parts(b);
+  const steps = [];
+  if (ah || bh) steps.push(`hundreds: ${ah} + ${bh}`);
+  steps.push(`tens: ${at} + ${bt}`, `ones: ${ao} + ${bo}`);
+  return `Break it apart and add each part: ${steps.join(', ')}. Then put the parts together.`;
+}
+
+export function subHint(a: number, b: number): string {
+  if (a <= 20) return `Start at ${b} and count up to ${a}. How many steps did you take?`;
+  const tens = Math.floor(b / 10) * 10, ones = b % 10;
+  return ones && tens
+    ? `Take away in two jumps: first ${a} − ${tens}, then take away ${ones} more.`
+    : `Count back from ${a} by tens and ones, or count up from ${b} to ${a}.`;
+}
+
+export function skipCountHint(a: number, b: number): string {
+  if (b === 1) return `Any number times 1 is just that number. One group of ${a} is...`;
+  const counts = Array.from({ length: Math.min(b - 1, 3) }, (_, i) => a * (i + 1));
+  return `${a} × ${b} means ${b} groups of ${a}. Skip count by ${a}s, ${b} times: ${counts.join(', ')}${b > 1 ? ', ...' : ''}`;
 }
 
 function add(rng: Rng, level: number, max: number): Question {
@@ -23,6 +51,7 @@ function add(rng: Rng, level: number, max: number): Question {
       level,
       prompt: `${a} + ${b} = ?`,
       explain: `${a} + ${b} = ${sum}. Adding puts groups together.`,
+      hint: addHint(a, b),
     },
     String(sum),
     numberDistractors(rng, sum, max >= 100 ? 10 : 2),
@@ -40,6 +69,7 @@ function sub(rng: Rng, level: number, max: number): Question {
       level,
       prompt: `${a} − ${b} = ?`,
       explain: `${a} − ${b} = ${diff}. Check it: ${diff} + ${b} = ${a}.`,
+      hint: subHint(a, b),
     },
     String(diff),
     numberDistractors(rng, diff, max >= 100 ? 10 : 2),
@@ -57,6 +87,7 @@ function mul(rng: Rng, level: number, factors: number[]): Question {
       level,
       prompt: `${a} × ${b} = ?`,
       explain: `${a} × ${b} means ${b} groups of ${a}, which is ${product}.`,
+      hint: skipCountHint(a, b),
     },
     String(product),
     [product + a, product - a, product + 1, product - 1, a + b].filter((x) => x > 0).map(String),
@@ -74,6 +105,7 @@ function div(rng: Rng, level: number): Question {
       level,
       prompt: `${a} ÷ ${b} = ?`,
       explain: `${a} split into ${b} equal groups is ${q} each, because ${b} × ${q} = ${a}.`,
+      hint: `Count by ${b}s until you reach ${a}. How many jumps did it take? (${b}, ${b * 2}, ${b * 3}, ...)`,
     },
     String(q),
     [q + 1, q - 1, q + 2, b].filter((x) => x > 0).map(String),
@@ -93,6 +125,7 @@ function wordProblem(rng: Rng, level: number): Question {
       level,
       prompt: `There are ${groups} camps with ${each} ${who} in each. How many ${who} in all?`,
       explain: `${groups} groups of ${each} is ${groups} × ${each} = ${total}.`,
+      hint: `Draw ${groups} circles and put ${each} dots in each one. Then count all the dots.`,
     },
     String(total),
     [total + each, total - each, groups + each, total + 1].filter((x) => x > 0).map(String),

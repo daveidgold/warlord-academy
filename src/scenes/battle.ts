@@ -1,8 +1,11 @@
 import { ANIMALS, ENEMIES, HERO, UnitDef } from '../data/units';
 import { BattleDef } from '../data/world';
 import {
-  Battle, Unit, outcome, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult,
+  Battle, Unit, outcome, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
 } from '../battle/logic';
+import { Effect } from '../data/units';
+import { reducedMotion, settings, setSetting } from '../settings';
+import { sfx } from '../sfx';
 import { nextQuestion, recordAnswer } from '../questions/engine';
 import { Save, store } from '../state';
 import { h, mount, wait, dialogue } from '../ui';
@@ -60,7 +63,12 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const info = h('div', { class: 'info' });
   const actions = h('div', { class: 'actions' });
   const order = h('div', { class: 'order' });
-  const panel = h('div', { class: 'panel' }, h('h2', {}, def.name), order, info, actions, log);
+  const tip = h('div', { class: 'tip', hidden: true });
+  const muteBtn = h('button', { class: 'small mute', 'aria-label': 'Sound on or off', onclick: () => {
+    setSetting('sound', !settings().sound);
+    muteBtn.textContent = settings().sound ? '🔊' : '🔇';
+  } }, settings().sound ? '🔊' : '🔇');
+  const panel = h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, def.name), muteBtn), order, tip, info, actions, log);
   const screen = h('div', { class: 'battle' }, board, panel);
   mount(screen);
 
@@ -84,7 +92,21 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     el.append(f);
     setTimeout(() => f.remove(), 1000);
   };
-  const showHits = (hits: HitResult[]) => {
+  const BURST: Record<Effect, string> = { none: '💥', stun: '💫', area: '🐾', heal: '💚' };
+  const burst = (u: Unit, effect: Effect, powered: boolean) => {
+    const el = h('span', { class: `burst${powered ? ' powered' : ''}` }, powered ? BURST[effect] : '💥');
+    el.style.setProperty('--x', String(u.x));
+    el.style.setProperty('--y', String(u.y));
+    board.append(el);
+    setTimeout(() => el.remove(), 700);
+    if (powered && !reducedMotion()) {
+      board.classList.add('shake', 'flash');
+      setTimeout(() => board.classList.remove('shake', 'flash'), 450);
+    }
+  };
+  const showHits = (hits: HitResult[], powered = false) => {
+    if (hits.some((r) => r.kind === 'heal')) sfx.heal();
+    if (hits.some((r) => r.kind === 'damage')) (powered ? sfx.bigHit : sfx.hit)();
     for (const r of hits) {
       float(r.target, (r.kind === 'heal' ? '+' : '-') + r.amount, r.kind);
       sprites.get(r.target.uid)!.classList.add(r.kind === 'heal' ? 'healed' : 'hit');
@@ -109,6 +131,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   /** Wait for the player to click one of the given tiles. */
   const pickTile = (cells: { x: number; y: number }[], cls: 'move' | 'target', extra: HTMLElement[] = []) =>
     new Promise<{ x: number; y: number } | null>((resolve) => {
+      busyPicking = true;
       const els = cells.map((c) => tiles[c.y][c.x]);
       els.forEach((e) => e.classList.add(cls));
       const handler = (e: Event) => {
@@ -127,6 +150,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       };
       const done = (v: { x: number; y: number } | null) => {
         board.removeEventListener('click', handler);
+        busyPicking = false;
         extra.forEach((x) => x.remove());
         clearMarks();
         resolve(v);
@@ -141,14 +165,55 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         h('button', { class: o.cls ?? '', disabled: !!o.disabled, onclick: () => { actions.replaceChildren(); resolve(o.value); } }, o.label)));
     });
 
+  // ---------- tutorial (first battle only, once) ----------
+  const tutorialOn = def.id === 'thornwood' && !save.flags?.tutorialDone;
+  const tipsShown = new Set<string>();
+  let tipAge = 0;
+  const TIPS: Record<string, string> = {
+    move: '👋 Your turn! Blue squares show where you can walk. Tap one to move next to an enemy.',
+    act: '⚔️ Attack is a normal hit. ⚡ Power Move asks a question: get it right for DOUBLE damage!',
+    enemy: '👀 Tip: tap an enemy any time to see how far it can reach. Red squares are danger!',
+  };
+  const showTip = (key: string) => {
+    if (!tutorialOn || tipsShown.has(key)) return;
+    tipsShown.add(key);
+    tipAge = 0;
+    tip.hidden = false;
+    tip.replaceChildren(h('div', {}, TIPS[key]),
+      h('button', { class: 'small', onclick: () => { tip.hidden = true; endTutorial(); } }, 'Skip tips'));
+    if (tipsShown.size === Object.keys(TIPS).length) endTutorial(false);
+  };
+  const endTutorial = (hide = true) => {
+    save.flags = { ...save.flags, tutorialDone: true };
+    store(save);
+    if (hide) tipsShown.add('move').add('act').add('enemy');
+  };
+
+  // ---------- tap an enemy to see its reach ----------
+  let busyPicking = false;
+  board.addEventListener('click', (e) => {
+    const el = (e.target as HTMLElement).closest('.unit') as HTMLElement | null;
+    if (!el) return;
+    const u = b.units.find((v) => sprites.get(v.uid) === el && v.hp > 0);
+    if (!u || u.team !== 'enemy') return;
+    if (busyPicking && tiles[u.y][u.x].classList.contains('target')) return;
+    tiles.flat().forEach((t) => t.classList.remove('danger'));
+    threatTiles(b, u).forEach((c) => tiles[c.y][c.x].classList.add('danger'));
+    showInfo(u);
+    setTimeout(() => tiles.flat().forEach((t) => t.classList.remove('danger')), 2200);
+  });
+
   // ---------- turns ----------
   async function allyTurn(u: Unit) {
     const start = { x: u.x, y: u.y };
     tiles[u.y][u.x].classList.add('active');
+    if (++tipAge >= 2) tip.hidden = true;
+    showTip('move');
     actions.replaceChildren(h('div', { class: 'hint' }, 'Tap a blue square to move (or your own square to stay).'));
     const dest = await pickTile(reachable(b, u), 'move');
-    if (dest) { u.x = dest.x; u.y = dest.y; draw(); }
+    if (dest && (dest.x !== u.x || dest.y !== u.y)) { u.x = dest.x; u.y = dest.y; sfx.step(); draw(); }
     await wait(150);
+    if (targetsFrom(b, u, u).length) showTip('act');
 
     for (;;) {
       const targets = targetsFrom(b, u, u);
@@ -168,20 +233,24 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const pos = await pickTile(targets, 'target', [cancel]);
       if (!pos) continue;
       const target = targets.find((t) => t.x === pos.x && t.y === pos.y)!;
-      let right = false;
+      let right = false, hinted = false;
       if (choice === 'power') {
+        sfx.power();
         const q = nextQuestion(Math.random, save.progress);
-        right = await ask(q, u.def.power.name);
+        ({ right, hinted } = await ask(q, u.def.power.name));
         asked++;
         if (right) correct++;
         save.progress[q.subject] = recordAnswer(save.progress[q.subject], right);
         store(save);
       }
-      const hits = resolveAttack(b, u, target, { power: choice === 'power', correct: right });
+      const powered = choice === 'power' && right;
+      const hits = resolveAttack(b, u, target, { power: choice === 'power', correct: right, hinted });
       say(choice === 'power'
-        ? `${u.def.name} uses ${u.def.power.name}${right ? ' at FULL POWER' : ''}!`
+        ? `${u.def.name} uses ${u.def.power.name}${powered ? ' at FULL POWER' : ''}!`
         : `${u.def.name} attacks ${target.def.name}.`);
-      showHits(hits);
+      burst(target, u.def.power.effect, powered);
+      showHits(hits, powered);
+      if (powered) await wait(350);
       if (right && u.def.power.effect === 'stun' && target.hp > 0) say(`${target.def.name} is stunned!`);
       return;
     }
@@ -191,16 +260,19 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     const plan = planEnemyTurn(b, u);
     tiles[u.y][u.x].classList.add('active');
     await wait(300);
+    if (plan.move.x !== u.x || plan.move.y !== u.y) sfx.step();
     u.x = plan.move.x; u.y = plan.move.y;
     draw();
     await wait(350);
     if (plan.target) {
       const hits = resolveAttack(b, u, plan.target, { power: false, correct: false });
       say(`${u.def.name} attacks ${plan.target.def.name}.`);
+      burst(plan.target, 'none', false);
       showHits(hits);
       await wait(400);
     }
     clearMarks();
+    showTip('enemy');
   }
 
   draw();
@@ -227,6 +299,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
 
   const won = outcome(b) === 'win';
   actions.replaceChildren();
+  (won ? sfx.victory : sfx.defeat)();
   await wait(400);
   if (won) await dialogue(def.outro, screen);
   else await dialogue([{ who: 'Headmaster Oriel', text: 'Every great warrior loses sometimes. Rest at the Academy and try again!' }], screen);

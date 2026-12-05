@@ -78,10 +78,10 @@ export function resolveAttack(
   b: Battle,
   attacker: Unit,
   target: Unit,
-  opts: { power: boolean; correct: boolean },
+  opts: { power: boolean; correct: boolean; hinted?: boolean },
 ): HitResult[] {
   const effect: Effect = opts.power && opts.correct ? attacker.def.power.effect : 'none';
-  const mult = !opts.power ? 1 : opts.correct ? 2 : 0.75;
+  const mult = !opts.power ? 1 : opts.correct ? (opts.hinted ? 1.5 : 2) : 0.75;
   const results: HitResult[] = [];
   const hit = (t: Unit, m: number) => {
     const amount = Math.min(t.hp, damage(attacker, t, m));
@@ -139,4 +139,19 @@ export function planEnemyTurn(b: Battle, u: Unit): { move: { x: number; y: numbe
     }
   }
   return best ?? { move: { x: u.x, y: u.y } };
+}
+
+/** Every tile an enemy could hit next turn: where it can move, plus its attack range. */
+export function threatTiles(b: Battle, u: Unit): { x: number; y: number }[] {
+  const out = new Map<string, { x: number; y: number }>();
+  for (const t of reachable(b, u)) {
+    for (let dx = -u.def.range; dx <= u.def.range; dx++) {
+      for (let dy = -u.def.range; dy <= u.def.range; dy++) {
+        const x = t.x + dx, y = t.y + dy;
+        if (Math.abs(dx) + Math.abs(dy) > u.def.range || x < 0 || y < 0 || x >= b.w || y >= b.h) continue;
+        out.set(`${x},${y}`, { x, y });
+      }
+    }
+  }
+  return [...out.values()];
 }

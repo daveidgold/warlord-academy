@@ -17,7 +17,7 @@ describe('math questions', () => {
     for (let level = 1; level <= 5; level++) {
       for (let i = 0; i < 300; i++) {
         const q = mathQuestion(rng, level);
-        expect(q.choices.length).toBeGreaterThanOrEqual(3);
+        expect(q.choices.length).toBe(4);
         expect(new Set(q.choices).size).toBe(q.choices.length);
         const expected = evalMath(q.prompt);
         if (expected !== null) expect(q.choices[q.answer]).toBe(String(expected));

@@ -15,6 +15,7 @@ export interface Save {
   progress: Progress;
   cleared: string[]; // place ids
   factsSeen: string[]; // species names
+  flags?: Record<string, boolean>; // one-time things like tutorialDone
 }
 
 const KEY = 'warlord-academy-save-v1';

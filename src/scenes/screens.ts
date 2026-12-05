@@ -1,6 +1,8 @@
 import { ANIMALS, STARTERS } from '../data/units';
 import { ACADEMY_INTRO, IRONHOLD, Place, VILLAGE_TALK } from '../data/world';
 import { Save, load, newSave, store, wipe } from '../state';
+import { settings, setSetting } from '../settings';
+import { sfx } from '../sfx';
 import { dialogue, h, mount } from '../ui';
 import { runBattle } from './battle';
 
@@ -95,6 +97,11 @@ export function hud(s: Save): HTMLElement {
     h('span', {}, `🪵 ${s.supplies.wood} 🌿 ${s.supplies.herbs} ⛓️ ${s.supplies.iron}`),
     h('span', { title: 'Math level' }, `🔢 Lv ${m.level}`),
     h('span', { title: 'English level' }, `📖 Lv ${e.level}`),
+    h('button', { class: 'small', 'aria-label': 'Sound on or off', onclick: (e: Event) => {
+      setSetting('sound', !settings().sound);
+      (e.currentTarget as HTMLElement).textContent = settings().sound ? '🔊' : '🔇';
+      sfx.click();
+    } }, settings().sound ? '🔊' : '🔇'),
     h('button', { class: 'small', onclick: () => titleScreen() }, '☰ Menu'),
   );
 }
