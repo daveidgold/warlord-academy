@@ -1,6 +1,8 @@
 export interface Line {
   who: string;
   text: string;
+  /** Things the player can say back. The pick is spoken as a "You" line. */
+  replies?: string[];
 }
 
 export interface BattleDef {
@@ -63,12 +65,14 @@ export const IRONHOLD: Country = {
           { id: 'boar', x: 6, y: 5 },
         ],
         intro: [
-          { who: 'Raider Wolf', text: 'Grrr! This pass belongs to Warlord Vexmar now!' },
-          { who: 'You', text: 'Not for long. Let\'s go, team!' },
+          { who: 'Raider Wolf', text: 'Grrr! Stop right there! This pass belongs to Vexmar now.' },
+          { who: 'You', text: 'No way! Let that bear go!' },
+          { who: 'Raider Wolf', text: 'Ha! Make us, little one. Get them, pack!', replies: ['Bring it on!', "Team, let's go!"] },
         ],
         outro: [
-          { who: 'Brown Bear', text: '*ROAR!* (The bear you freed from the raiders\' cage wants to join you!)' },
-          { who: 'You', text: 'Welcome to the team, Bramble!' },
+          { who: 'Brown Bear', text: 'ROAR! (The cage is open. The bear is free!)' },
+          { who: 'You', text: "It's okay. You are safe now." },
+          { who: 'Brown Bear', text: '(The bear gives you a big, fuzzy hug. It wants to join your team!)', replies: ['Welcome to the team, Bramble!', 'Best. Day. Ever!'] },
         ],
         reward: { gold: 40 },
         recruit: 'bear',
@@ -96,12 +100,14 @@ export const IRONHOLD: Country = {
           { id: 'wolf', x: 6, y: 1 },
         ],
         intro: [
-          { who: 'Captain Iron Fang', text: 'So, the Academy sends children now? Vexmar will laugh!' },
-          { who: 'You', text: 'Smart warriors beat strong ones. Answer well, strike hard!' },
+          { who: 'Captain Iron Fang', text: 'So the Academy sent a kid? Ha! Vexmar will laugh at you.' },
+          { who: 'Captain Iron Fang', text: 'I am big. I am strong. What can you do?', replies: ['Smart beats strong!', 'Watch and learn!'] },
+          { who: 'Captain Iron Fang', text: 'Ravens! Boars! Wolves! Stop them!' },
         ],
         outro: [
-          { who: 'Captain Iron Fang', text: 'Impossible... The Warlord will hear of this!' },
-          { who: 'Headmaster Oriel', text: 'Ironhold is free! But Vexmar still holds the Hidden Isles to the east...' },
+          { who: 'Captain Iron Fang', text: 'No... How did a kid beat me? I must tell the Warlord!' },
+          { who: 'Headmaster Oriel', text: 'You did it! Ironhold is free!', replies: ['We did it together!', 'That was awesome!'] },
+          { who: 'Headmaster Oriel', text: 'But Vexmar still rules the Hidden Isles, far to the east. Rest up, hero. Your next trip is coming.' },
         ],
         reward: { gold: 80 },
       },
@@ -110,14 +116,21 @@ export const IRONHOLD: Country = {
 };
 
 export const VILLAGE_TALK: Line[] = [
-  { who: 'Elder Maren', text: 'You must be from the Academy! Warlord Vexmar\'s raiders have taken Thornwood Pass.' },
-  { who: 'Elder Maren', text: 'They locked a brown bear in a cage there. Please, free it and drive them out!' },
-  { who: 'Elder Maren', text: 'Remember your training: answer your lessons well and your Power Moves grow stronger.' },
+  { who: 'Elder Maren', text: 'Oh good, you came! I am Elder Maren.' },
+  { who: 'Elder Maren', text: "Vexmar's wolves took over Thornwood Pass. Now no one can get through." },
+  { who: 'Elder Maren', text: 'And that is not all. They locked a big brown bear in a cage!', replies: ['We will save it!', 'A real bear?!'] },
+  { who: 'Elder Maren', text: 'Yes! Brown bears are very strong. But even strong animals need help sometimes.' },
+  { who: 'Elder Maren', text: 'Remember: answer your questions well, and your Power Moves get stronger. Good luck!' },
 ];
 
 export const ACADEMY_INTRO: Line[] = [
-  { who: 'Headmaster Oriel', text: 'Welcome, young warrior, to the Free Peoples Academy.' },
-  { who: 'Headmaster Oriel', text: 'The evil Warlord Vexmar has conquered the lands. Only the smartest and bravest can stop him.' },
-  { who: 'Headmaster Oriel', text: 'Here, knowledge is power. Every question you answer makes your moves stronger.' },
-  { who: 'Headmaster Oriel', text: 'First, choose an animal partner. Every one of them is a real animal from our world.' },
+  { who: 'Headmaster Oriel', text: 'Welcome to the Free Peoples Academy! I am Headmaster Oriel.' },
+  { who: 'Headmaster Oriel', text: 'A mean warlord named Vexmar has taken over our lands.' },
+  { who: 'Headmaster Oriel', text: 'But here is a secret. Brains beat muscles!' },
+  { who: 'Headmaster Oriel', text: 'When you answer a question right, your moves get super strong.', replies: ['Cool!', "I'm ready!"] },
+  { who: 'Headmaster Oriel', text: 'First, pick an animal partner. They are all real animals from our world!' },
+];
+
+export const LOSE_LINES: Line[] = [
+  { who: 'Headmaster Oriel', text: 'Everyone loses sometimes. Even great heroes! Rest, then try again.' },
 ];

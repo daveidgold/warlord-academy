@@ -1,10 +1,14 @@
 export interface Settings {
   sound: boolean;
   autoRead: boolean;
+  /** Character voices in story scenes. */
+  voiceDialogue: boolean;
+  /** Voice chosen for reading questions; empty means pick the calmest automatically. */
+  voiceName: string;
 }
 
 const KEY = 'warlord-academy-settings';
-const defaults: Settings = { sound: true, autoRead: false };
+const defaults: Settings = { sound: true, autoRead: false, voiceDialogue: true, voiceName: '' };
 
 let current: Settings = (() => {
   try {

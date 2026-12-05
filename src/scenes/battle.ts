@@ -1,5 +1,5 @@
 import { ANIMALS, ENEMIES, HERO, UnitDef } from '../data/units';
-import { BattleDef } from '../data/world';
+import { BattleDef, LOSE_LINES } from '../data/world';
 import {
   Battle, Unit, outcome, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
 } from '../battle/logic';
@@ -220,7 +220,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const choice = await choose([
         { label: '⚔️ Attack', value: 'attack', disabled: !targets.length },
         { label: `⚡ ${u.def.power.name}`, value: 'power', disabled: !targets.length, cls: 'power' },
-        { label: '↩️ Undo move', value: 'undo', disabled: start.x === u.x && start.y === u.y },
+        { label: start.x === u.x && start.y === u.y ? '↩️ Move again' : '↩️ Undo move', value: 'undo' },
         { label: '⏸ Wait', value: 'wait' },
       ]);
       if (choice === 'wait') return;
@@ -302,6 +302,6 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   (won ? sfx.victory : sfx.defeat)();
   await wait(400);
   if (won) await dialogue(def.outro, screen);
-  else await dialogue([{ who: 'Headmaster Oriel', text: 'Every great warrior loses sometimes. Rest at the Academy and try again!' }], screen);
+  else await dialogue(LOSE_LINES, screen);
   return { won, correct, asked };
 }

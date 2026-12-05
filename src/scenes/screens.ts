@@ -3,7 +3,8 @@ import { ACADEMY_INTRO, IRONHOLD, Place, VILLAGE_TALK } from '../data/world';
 import { Save, load, newSave, store, wipe } from '../state';
 import { settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
-import { dialogue, h, mount } from '../ui';
+import { dialogue, h, mount, setHeroName } from '../ui';
+import { canSpeak, englishVoices, speak } from '../speech';
 import { runBattle } from './battle';
 
 export function titleScreen(): void {
@@ -20,6 +21,7 @@ export function titleScreen(): void {
 async function newGame(): Promise<void> {
   const screen = h('div', { class: 'scene academy-bg' });
   mount(screen);
+  setHeroName('You');
   await dialogue(ACADEMY_INTRO, screen);
 
   const input = h('input', { class: 'name', maxlength: 16, placeholder: 'Your warrior name', value: 'Gio' });
@@ -50,6 +52,7 @@ async function newGame(): Promise<void> {
 const isOpen = (s: Save, p: Place) => !p.requires || s.cleared.includes(p.requires);
 
 export function worldMap(s: Save): void {
+  setHeroName(s.name);
   const c = IRONHOLD;
   const map = h('div', { class: 'worldmap' });
   // Roads between places, drawn in order.
@@ -179,6 +182,7 @@ function academy(s: Save): void {
     h('div', { class: 'card' },
       h('h3', {}, '📜 Field Notes: real animal facts'),
       ...s.party.flatMap((id) => ANIMALS[id].facts!.map((f) => h('div', { class: 'fact' }, `${ANIMALS[id].emoji} ${f}`)))),
+    voicePicker(),
     h('div', { class: 'row' },
       h('button', { class: 'primary', onclick: () => worldMap(s) }, '◂ Back to map'),
       h('button', { class: 'danger small', onclick: () => {
@@ -196,4 +200,21 @@ function confirmReset(): boolean {
   const btn = document.querySelector('button.danger');
   if (btn) btn.textContent = 'Tap again to erase progress';
   return false;
+}
+
+/** Let a parent pick the voice that reads questions. */
+function voicePicker(): HTMLElement | string {
+  if (!canSpeak()) return '';
+  const voices = englishVoices();
+  const select = h('select', { class: 'voice-select', onchange: () => {
+    setSetting('voiceName', select.value);
+    speak(['Hi there. This is how I will read your questions.']);
+  } },
+    h('option', { value: '' }, 'Calmest voice (automatic)'),
+    ...voices.map((v) => h('option', { value: v.name, ...(settings().voiceName === v.name ? { selected: true } : {}) }, `${v.name} (${v.lang})`)));
+  return h('div', { class: 'card' },
+    h('h3', {}, '🔊 Reading voice'),
+    h('p', { class: 'sub' }, 'Pick the voice that reads questions aloud. Voices come from this device, so each device has different ones.'),
+    h('div', { class: 'row' }, select,
+      h('button', { class: 'small', onclick: () => speak(['Hi there. This is how I will read your questions.']) }, '▶ Try it')));
 }

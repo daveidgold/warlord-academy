@@ -226,3 +226,31 @@ button.small { padding: 4px 10px; font-size: .9rem; }
   .worldmap { aspect-ratio: 1 / 1; }
   .place .label { white-space: normal; max-width: 84px; text-align: center; line-height: 1.15; }
 }
+
+/* Story dialogue with portraits */
+.dialogue { display: flex; gap: 14px; align-items: flex-start; padding: 14px; }
+.dialogue .portrait {
+  --c: var(--gold);
+  flex: none; width: 96px; height: 96px; border-radius: 18px; display: grid; place-items: center;
+  font-size: 64px; line-height: 1; background: radial-gradient(circle at 50% 35%, #ffffff22, #0000 70%), #1b2233;
+  border: 3px solid var(--c); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 40%, transparent);
+}
+.dialogue .portrait.talk { animation: talk .5s ease-out; }
+@keyframes talk { 0% { transform: scale(.85) rotate(-4deg); } 60% { transform: scale(1.06) rotate(2deg); } 100% { transform: none; } }
+.dialogue.hero { flex-direction: row-reverse; text-align: right; }
+.dialogue.hero .name-row { flex-direction: row-reverse; }
+.dialogue .body { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dialogue .name-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dialogue .who { font-size: 1.15rem; margin: 0; }
+.dialogue .role { color: var(--muted); font-size: .85rem; }
+.dialogue .voice-toggle { margin-left: auto; font-size: .8rem; padding: 3px 8px; }
+.dialogue.hero .voice-toggle { margin-left: 0; margin-right: auto; }
+.dialogue .text { font-size: 1.35rem; line-height: 1.45; min-height: 2.9em; }
+.replies { display: flex; gap: 8px; flex-wrap: wrap; }
+.dialogue.hero .replies { justify-content: flex-end; }
+.reply { background: #24456e; border-color: var(--ally); font-size: 1.05rem; }
+.voice-select { font: inherit; padding: 8px; border-radius: 10px; background: #11151f; color: var(--ink); border: 2px solid #56627f; max-width: 100%; }
+@media (max-width: 500px) {
+  .dialogue .portrait { width: 64px; height: 64px; font-size: 42px; border-radius: 14px; }
+  .dialogue .text { font-size: 1.15rem; }
+}

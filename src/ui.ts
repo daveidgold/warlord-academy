@@ -1,4 +1,7 @@
 import type { Line } from './data/world';
+import { characterFor } from './data/characters';
+import { reducedMotion, settings, setSetting } from './settings';
+import { canSpeak, speak, stopSpeaking } from './speech';
 
 type Attrs = Record<string, string | number | boolean | ((e: Event) => void)>;
 
@@ -27,21 +30,87 @@ export function mount(...nodes: Node[]): void {
 
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Shows dialogue lines one by one, resolves when the player has read them all. */
-export function dialogue(lines: Line[], host: HTMLElement = root()): Promise<void> {
+let heroName = 'You';
+/** The player's name, shown on their own lines. */
+export const setHeroName = (n: string) => { heroName = n || 'You'; };
+
+/**
+ * Story dialogue: speaker portrait, typewriter text, optional voice,
+ * and reply buttons. Resolves when the player has read every line.
+ */
+export function dialogue(input: Line[], host: HTMLElement = root()): Promise<void> {
   return new Promise((resolve) => {
+    const lines = input.slice();
     let i = 0;
+    let typing: ReturnType<typeof setInterval> | null = null;
+    let full = '';
+    const face = h('div', { class: 'portrait' });
     const who = h('div', { class: 'who' });
-    const text = h('div', { class: 'text' });
-    const box = h('div', { class: 'dialogue', role: 'dialog', tabindex: 0 }, who, text,
-      h('div', { class: 'hint' }, 'tap to continue ▸'));
+    const role = h('div', { class: 'role' });
+    const text = h('div', { class: 'text', 'aria-live': 'polite' });
+    const replies = h('div', { class: 'replies' });
+    const hint = h('div', { class: 'hint' }, 'tap to continue ▸');
+    const voiceBtn = canSpeak()
+      ? h('button', { class: 'small voice-toggle', 'aria-label': 'Character voices on or off', onclick: (e: Event) => {
+          e.stopPropagation();
+          setSetting('voiceDialogue', !settings().voiceDialogue);
+          voiceBtn!.textContent = settings().voiceDialogue ? '🗣️ Voices on' : '🔈 Voices off';
+          if (settings().voiceDialogue) say(); else stopSpeaking();
+        } }, settings().voiceDialogue ? '🗣️ Voices on' : '🔈 Voices off')
+      : null;
+    const box = h('div', { class: 'dialogue', role: 'dialog', tabindex: 0 },
+      face, h('div', { class: 'body' }, h('div', { class: 'name-row' }, who, role, voiceBtn), text, replies, hint));
+
+    const say = () => {
+      if (settings().voiceDialogue) speak([lines[i].text], characterFor(lines[i].who).voice);
+    };
+    const finishTyping = () => {
+      if (typing) clearInterval(typing);
+      typing = null;
+      text.textContent = full;
+      const r = lines[i].replies;
+      if (r?.length) {
+        hint.hidden = true;
+        replies.replaceChildren(...r.map((t) => h('button', { class: 'reply', onclick: (e: Event) => {
+          e.stopPropagation();
+          lines.splice(i + 1, 0, { who: 'You', text: t });
+          replies.replaceChildren();
+          next();
+        } }, t)));
+        (replies.firstChild as HTMLButtonElement).focus();
+      } else hint.hidden = false;
+    };
     const show = () => {
-      who.textContent = lines[i].who;
-      text.textContent = lines[i].text;
+      const line = lines[i];
+      const c = characterFor(line.who);
+      face.textContent = c.portrait;
+      face.style.setProperty('--c', c.color);
+      face.classList.remove('talk');
+      void face.offsetWidth; // restart the bounce animation
+      face.classList.add('talk');
+      who.textContent = line.who === 'You' ? heroName : line.who;
+      who.style.color = c.color;
+      role.textContent = c.title ?? '';
+      box.classList.toggle('hero', line.who === 'You');
+      replies.replaceChildren();
+      hint.hidden = true;
+      full = line.text;
+      text.textContent = '';
+      let n = 0;
+      if (reducedMotion()) return finishTyping();
+      typing = setInterval(() => {
+        n += 1;
+        text.textContent = full.slice(0, n);
+        if (n >= full.length) finishTyping();
+      }, 28);
+      say();
     };
     const next = () => {
+      if (typing) return finishTyping();
+      if (lines[i].replies?.length && replies.childElementCount) return; // must pick a reply
       i++;
       if (i >= lines.length) {
+        stopSpeaking();
         box.remove();
         document.removeEventListener('keydown', onKey);
         resolve();
@@ -49,14 +118,15 @@ export function dialogue(lines: Line[], host: HTMLElement = root()): Promise<voi
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {
+        if ((e.target as HTMLElement).classList?.contains('reply')) return;
         e.preventDefault();
         next();
       }
     };
     box.addEventListener('click', next);
     document.addEventListener('keydown', onKey);
-    show();
     host.append(box);
+    show();
     box.focus();
   });
 }
