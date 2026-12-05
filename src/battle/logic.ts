@@ -1,0 +1,142 @@
+import { Effect, UnitDef } from '../data/units';
+
+export type Team = 'ally' | 'enemy';
+
+export interface Unit {
+  uid: number;
+  def: UnitDef;
+  team: Team;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  stunned: boolean;
+}
+
+export interface Battle {
+  map: string[];
+  units: Unit[];
+  w: number;
+  h: number;
+}
+
+export const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+
+export const alive = (b: Battle) => b.units.filter((u) => u.hp > 0);
+export const unitAt = (b: Battle, x: number, y: number) =>
+  b.units.find((u) => u.hp > 0 && u.x === x && u.y === y);
+
+export function isBlocked(b: Battle, x: number, y: number, flying = false): boolean {
+  if (x < 0 || y < 0 || x >= b.w || y >= b.h) return true;
+  const t = b.map[y][x];
+  if (flying) return false;
+  return t === 'T' || t === 'R' || t === '~';
+}
+
+/** Tiles a unit can move to this turn (BFS; allies can be passed, enemies cannot). */
+export function reachable(b: Battle, u: Unit): { x: number; y: number }[] {
+  const flying = !!u.def.flying;
+  const seen = new Map<string, number>([[`${u.x},${u.y}`, 0]]);
+  const queue: [number, number, number][] = [[u.x, u.y, 0]];
+  const out: { x: number; y: number }[] = [{ x: u.x, y: u.y }];
+  while (queue.length) {
+    const [x, y, d] = queue.shift()!;
+    if (d === u.def.move) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy, key = `${nx},${ny}`;
+      if (seen.has(key) || isBlocked(b, nx, ny, flying)) continue;
+      const other = unitAt(b, nx, ny);
+      if (other && other.team !== u.team) continue;
+      seen.set(key, d + 1);
+      queue.push([nx, ny, d + 1]);
+      if (!other) out.push({ x: nx, y: ny });
+    }
+  }
+  return out;
+}
+
+export const targetsFrom = (b: Battle, u: Unit, pos: { x: number; y: number }) =>
+  alive(b).filter((t) => t.team !== u.team && dist(pos, t) <= u.def.range);
+
+export function damage(attacker: Unit, defender: Unit, mult: number): number {
+  const base = attacker.def.atk - Math.floor(defender.def.def / 2);
+  return Math.max(1, Math.round(Math.max(1, base) * mult));
+}
+
+export interface HitResult {
+  target: Unit;
+  amount: number;
+  kind: 'damage' | 'heal';
+}
+
+/**
+ * Resolve an attack. A Power Move answered correctly is 2x with its effect;
+ * answered wrong it still lands as a lighter hit so kids are never stuck.
+ */
+export function resolveAttack(
+  b: Battle,
+  attacker: Unit,
+  target: Unit,
+  opts: { power: boolean; correct: boolean },
+): HitResult[] {
+  const effect: Effect = opts.power && opts.correct ? attacker.def.power.effect : 'none';
+  const mult = !opts.power ? 1 : opts.correct ? 2 : 0.75;
+  const results: HitResult[] = [];
+  const hit = (t: Unit, m: number) => {
+    const amount = Math.min(t.hp, damage(attacker, t, m));
+    t.hp -= amount;
+    results.push({ target: t, amount, kind: 'damage' });
+  };
+  hit(target, mult);
+  if (effect === 'stun' && target.hp > 0) target.stunned = true;
+  if (effect === 'area') {
+    for (const t of alive(b)) {
+      if (t !== target && t.team === target.team && dist(t, target) === 1) hit(t, 1);
+    }
+  }
+  if (effect === 'heal') {
+    for (const a of alive(b)) {
+      if (a.team !== attacker.team) continue;
+      const amount = Math.min(a.maxHp - a.hp, Math.ceil(a.maxHp * 0.3));
+      if (amount > 0) {
+        a.hp += amount;
+        results.push({ target: a, amount, kind: 'heal' });
+      }
+    }
+  }
+  return results;
+}
+
+/** Round order: fastest first; allies win ties. */
+export function turnOrder(b: Battle): Unit[] {
+  return alive(b).sort((a, c) => c.def.speed - a.def.speed || (a.team === 'ally' ? -1 : 1));
+}
+
+export function outcome(b: Battle): 'win' | 'lose' | null {
+  const living = alive(b);
+  if (!living.some((u) => u.team === 'enemy')) return 'win';
+  if (!living.some((u) => u.team === 'ally')) return 'lose';
+  return null;
+}
+
+/** Simple enemy AI: get in range of the weakest reachable foe and attack it. */
+export function planEnemyTurn(b: Battle, u: Unit): { move: { x: number; y: number }; target?: Unit } {
+  const foes = alive(b).filter((t) => t.team !== u.team);
+  const tiles = reachable(b, u);
+  let best: { move: { x: number; y: number }; target?: Unit; score: number } | null = null;
+  for (const tile of tiles) {
+    const inRange = foes.filter((f) => dist(tile, f) <= u.def.range);
+    if (inRange.length) {
+      const target = inRange.reduce((a, c) => (c.hp < a.hp ? c : a));
+      // Prefer weak targets, then staying at max range.
+      const score = 1000 - target.hp * 10 + dist(tile, target);
+      if (!best || score > best.score) best = { move: tile, target, score };
+    } else {
+      const near = Math.min(...foes.map((f) => dist(tile, f)));
+      const score = -near;
+      if (!best || score > best.score) best = { move: tile, score };
+    }
+  }
+  return best ?? { move: { x: u.x, y: u.y } };
+}

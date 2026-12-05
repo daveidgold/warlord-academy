@@ -1,0 +1,58 @@
+import { newProgress, Progress } from './questions/engine';
+
+export interface Supplies {
+  wood: number;
+  herbs: number;
+  iron: number;
+}
+
+export interface Save {
+  version: 1;
+  name: string;
+  party: string[]; // animal ids, in join order
+  gold: number;
+  supplies: Supplies;
+  progress: Progress;
+  cleared: string[]; // place ids
+  factsSeen: string[]; // species names
+}
+
+const KEY = 'warlord-academy-save-v1';
+
+export const newSave = (name: string, starter: string): Save => ({
+  version: 1,
+  name,
+  party: [starter],
+  gold: 0,
+  supplies: { wood: 0, herbs: 0, iron: 0 },
+  progress: newProgress(2),
+  cleared: [],
+  factsSeen: [],
+});
+
+export function load(): Save | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as Save;
+    return s.version === 1 ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+export function store(s: Save): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* storage may be unavailable (private mode, sandboxed frame) */
+  }
+}
+
+export function wipe(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
+}
