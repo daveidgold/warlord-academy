@@ -15,6 +15,10 @@ export interface Unit {
   key?: string;
   mp?: number;
   maxMp?: number;
+  /** Knocked out: turns left to be revived. */
+  ko?: number;
+  /** Not revived in time: out for the rest of the battle. */
+  fallen?: boolean;
 }
 
 export interface Battle {
@@ -28,8 +32,19 @@ export const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =
   Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
 export const alive = (b: Battle) => b.units.filter((u) => u.hp > 0);
+export const KO_TURNS = 3;
+/** Knocked-out teammates next to a spot who can still be revived. */
+export const revivable = (b: Battle, u: Unit, pos: { x: number; y: number } = u) =>
+  b.units.filter((t) => t.team === u.team && t !== u && t.hp <= 0 && (t.ko ?? 0) > 0 && dist(pos, t) === 1);
+/** Bring a knocked-out teammate back. A right answer brings them back stronger. */
+export function revive(t: Unit, right: boolean): number {
+  t.hp = Math.max(1, Math.round(t.maxHp * (right ? 0.5 : 0.25)));
+  t.ko = undefined;
+  t.stunned = false;
+  return t.hp;
+}
 export const unitAt = (b: Battle, x: number, y: number) =>
-  b.units.find((u) => u.hp > 0 && u.x === x && u.y === y);
+  b.units.find((u) => (u.hp > 0 || (u.ko ?? 0) > 0) && u.x === x && u.y === y);
 
 // ----- Terrain -----
 // ^ hill: +2 attack on lower foes, ranged units reach 1 further

@@ -1,7 +1,7 @@
 import { ENEMIES, UnitDef } from '../data/units';
 import { BattleDef, LOSE_LINES, PHASES } from '../data/world';
 import {
-  Battle, Unit, outcome, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
+  Battle, KO_TURNS, Unit, outcome, revivable, revive, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
 } from '../battle/logic';
 import { Effect } from '../data/units';
 import { reducedMotion, settings, setSetting } from '../settings';
@@ -84,6 +84,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     if (!fancy || typeof document.elementsFromPoint !== 'function') return null;
     return (document.elementsFromPoint(me.clientX, me.clientY).find((n) => n.classList?.contains('tile')) as HTMLElement) ?? null;
   };
+  const koFresh = new Set<number>(); // knocked out this round: the countdown starts next round
   const sprites = new Map<number, HTMLElement>();
   /** In the tilted view, units stand in a flat layer above the board, placed over their tile. */
   const layer = fancy ? h('div', { class: 'units-layer' }) : board;
@@ -233,7 +234,15 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         setTimeout(() => el.classList.remove('walking'), 420);
       }
       pos(el, u.x, u.y);
-      el.classList.toggle('dead', u.hp <= 0);
+      if (u.team === 'ally' && u.hp <= 0 && u.ko === undefined && !u.fallen) {
+        u.ko = KO_TURNS;
+        koFresh.add(u.uid);
+        say(`💤 ${u.def.name} is knocked out! A teammate next to them can revive them within ${KO_TURNS} turns.`);
+      }
+      const isKo = u.hp <= 0 && (u.ko ?? 0) > 0;
+      el.classList.toggle('ko', isKo);
+      el.dataset.ko = isKo ? `💤${u.ko}` : '';
+      el.classList.toggle('dead', u.hp <= 0 && !isKo);
       el.classList.toggle('stunned', u.stunned);
       (el.querySelector('.hpfill') as HTMLElement).style.width = `${(100 * u.hp) / u.maxHp}%`;
       const mpf = el.querySelector('.mpfill') as HTMLElement | null;
@@ -441,7 +450,9 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
 
     for (;;) {
       const targets = targetsFrom(b, u, u);
+      const downs = revivable(b, u);
       const choice = await choose([
+        ...downs.map((t) => ({ label: `💖 Revive ${t.def.name} (💤${t.ko})`, value: `revive:${t.uid}`, cls: 'revive' })),
         { label: '⚔️ Attack', value: 'attack', disabled: !targets.length },
         { label: `⚡ ${u.def.power.name} · ${POWER_COST} MP`, value: 'power', disabled: !targets.length || (u.mp ?? 0) < POWER_COST, cls: 'power' },
         { label: '🧘 Focus: answer for MP', value: 'focus', disabled: (u.mp ?? 0) >= (u.maxMp ?? 0), cls: 'focus' },
@@ -450,6 +461,21 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         { label: '⏸ Wait', value: 'wait' },
       ]);
       if (choice === 'wait') return;
+      if (choice.startsWith('revive:')) {
+        const t = b.units.find((v) => v.uid === Number(choice.slice(7)))!;
+        const q = pickFor(Math.random, save);
+        const { right } = await ask(q, `Revive ${t.def.name}`);
+        asked++;
+        if (right) { correct++; xp[u.key!] += XP.correct; }
+        recordFor(save, q, right);
+        const hp = revive(t, right);
+        sfx.heal();
+        if (fancy) fx(t, 'heal', true);
+        say(right ? `💖 ${u.def.name} revives ${t.def.name} with ${hp} HP!` : `💖 ${u.def.name} revives ${t.def.name}, but only a little (${hp} HP).`);
+        draw();
+        store(save);
+        return;
+      }
       if (choice === 'focus') {
         const q = pickFor(Math.random, save);
         const { right } = await ask(q, 'Focus (+MP)');
@@ -573,6 +599,18 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       clearMarks();
       await checkPhases();
     }
+    // End of a full round: knocked-out teammates get closer to falling.
+    for (const u of b.units) {
+      if (u.hp > 0 || !(u.ko ?? 0) || outcome(b)) continue;
+      if (koFresh.has(u.uid)) { koFresh.delete(u.uid); continue; }
+      u.ko!--;
+      if (u.ko === 0) {
+        u.ko = undefined;
+        u.fallen = true;
+        say(`🕊️ ${u.def.name} was not revived in time and is out for the rest of this battle.`);
+      } else say(`💤 ${u.def.name} can still be revived: ${u.ko} turn${u.ko === 1 ? '' : 's'} left.`);
+    }
+    draw();
   }
 
   const won = outcome(b) === 'win';
