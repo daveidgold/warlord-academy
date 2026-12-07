@@ -10,10 +10,11 @@ import { runBattle } from './battle';
 import { gearScreen } from './gear';
 import { overworld } from './overworld';
 import { parentCorner } from './parent';
+import { teamScreen } from './team';
 import { parentOf } from '../parent';
 import { LANDS, landOf } from '../data/countries';
 import {
-  LevelUp, MAX_LEVEL, XP, heroEmoji, ROLES, VARIANTS, grantXp, levelFor, roleOf, roleUnlocked, variantOf, xpOf, xpToReach,
+  JobUp, LevelUp, MAX_LEVEL, XP, grantJp, heroEmoji, VARIANTS, grantXp, jobOf, levelFor, unitDefFor, variantOf, xpOf, xpToReach,
 } from '../growth';
 
 export function titleScreen(): void {
@@ -112,6 +113,7 @@ export async function visit(s: Save, p: Place): Promise<void> {
   // Friends resting at the Academy train too, at half speed.
   const resting = s.party.filter((id) => !activeTeam(s).includes(id));
   const ups = grantXp(s, { ...result.xp, ...Object.fromEntries(resting.map((id) => [id, Math.floor((result.won ? XP.win : XP.loss) / 2)])) });
+  const jobUps = grantJp(s, Object.fromEntries(Object.entries(result.xp).map(([id, x]) => [id, Math.round(x / 3)])));
   store(s);
   if (result.won) {
     const rng = Math.random;
@@ -151,7 +153,7 @@ export async function visit(s: Save, p: Place): Promise<void> {
         h('div', { class: 'fact' }, `📜 Field Notes: ${recruit.facts![0]}`),
         benched ? h('p', { class: 'hint' }, `Your battle team is full, so ${recruit.name} will wait at the Academy. You can swap teammates there.`) : null) : null,
       lostNote(lost),
-      xpPanel(s, result.xp, ups),
+      xpPanel(s, result.xp, ups, jobUps),
       h('p', { class: 'hint' }, 'Spend supplies at the 🎒 Gear & Crafting bench or the market stall.'),
       finale
         ? h('button', { class: 'primary big', onclick: () => ending(s) }, 'Continue ▸')
@@ -163,7 +165,7 @@ export async function visit(s: Save, p: Place): Promise<void> {
       h('h1', {}, '💪 Good try!'),
       h('p', {}, 'Your team still learned something. Everyone keeps the XP they earned.'),
       lostNote(lost),
-      xpPanel(s, result.xp, ups),
+      xpPanel(s, result.xp, ups, jobUps),
       h('button', { class: 'primary big', onclick: () => worldMap(s) }, 'Back to map ▸'),
     ));
   }
@@ -205,15 +207,17 @@ async function ending(s: Save): Promise<void> {
 const nameOf = (s: Save, id: string) => (id === 'hero' ? s.name : ANIMALS[id].name);
 
 /** XP bars for each teammate, plus level-up, new colour form and new role news. */
-function xpPanel(s: Save, gains: Record<string, number>, ups: LevelUp[]): HTMLElement {
+function xpPanel(s: Save, gains: Record<string, number>, ups: LevelUp[], jobUps: JobUp[] = []): HTMLElement {
   heroFace = heroEmoji(s);
-  if (ups.length) sfx.victory();
+  if (ups.length || jobUps.length) sfx.victory();
   return h('div', { class: 'xp-panel' },
     ...Object.entries(gains).map(([id, g]) => {
       const lv = levelFor(s, id);
       const have = xpOf(s, id) - xpToReach(lv);
       const need = lv >= MAX_LEVEL ? 1 : xpToReach(lv + 1) - xpToReach(lv);
       const up = ups.find((u) => u.id === id);
+      const jup = jobUps.find((u) => u.id === id);
+      const newJobs = [...(up?.newRoles ?? []), ...(jup?.newJobs ?? [])].filter((j, i, a) => a.findIndex((k) => k.id === j.id) === i);
       const v = id !== 'hero' ? variantOf(s, id) : undefined;
       return h('div', { class: `xp-row${up ? ' up' : ''}` },
         h('span', { class: 'xp-emoji', style: v?.filter ? `filter:${v.filter}` : '' }, emojiOf(id)),
@@ -222,26 +226,9 @@ function xpPanel(s: Save, gains: Record<string, number>, ups: LevelUp[]): HTMLEl
           h('div', { class: 'xp-bar' }, h('span', { style: `width:${lv >= MAX_LEVEL ? 100 : Math.round((100 * have) / need)}%` })),
           up?.newForm ? h('div', { class: 'form-news' }, `✨ ${nameOf(s, id)} became a ${up.newForm.tier} ${up.newForm.name}! ${up.newForm.special ? '🌟 ' + up.newForm.special.name + ': ' + up.newForm.special.desc : ''}`) : '',
           up?.newForm ? h('div', { class: 'fact' }, `📜 ${up.newForm.fact}`) : '',
-          ...(up?.newRoles ?? []).map((r) => h('div', { class: 'form-news' }, `${r.emoji} New hero role unlocked: ${r.name}! Choose it at the Academy or Shrine.`))));
+          jup ? h('div', { class: 'form-news' }, `${jup.job.emoji} ${jup.job.name} job level ${jup.to}!${jup.to >= 5 ? ' 🏅 Mastered: ' + jup.job.mastery.text : ''}`) : '',
+          ...newJobs.map((r) => h('div', { class: 'form-news' }, `${r.emoji} New job: ${r.name}${r.magic ? ' ✨' : ''}! Change jobs in the 🧑‍🤝‍🧑 Team menu.`))));
     }));
-}
-
-/** Pick the hero's role. */
-function rolePicker(s: Save, rerender: () => void): HTMLElement {
-  const current = roleOf(s);
-  return h('div', { class: 'card' },
-    h('h3', {}, '⚔️ Hero role'),
-    h('div', { class: 'roles' }, ...ROLES.map((r) => {
-      const open = roleUnlocked(s, r);
-      return h('button', {
-        class: `role${r.id === current.id ? ' chosen' : ''}`, disabled: !open,
-        onclick: () => { s.heroRole = r.id; store(s); sfx.click(); rerender(); },
-      },
-        h('span', { class: 'role-emoji' }, open ? r.emoji : '🔒'),
-        h('b', {}, r.name),
-        h('span', { class: 'sub' }, open ? r.desc : r.unlock.text),
-        open ? h('span', { class: 'sub' }, `⚡ ${r.power.name}`) : '');
-    })));
 }
 
 function settingsCard(rerender: () => void): HTMLElement {
@@ -273,13 +260,13 @@ function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
         h('h3', {}, 'Your team'),
         s.party.length > TEAM_MAX ? h('p', { class: 'sub' }, `Up to ${TEAM_MAX} animals can join a battle. Tap to swap.`) : '',
         h('div', { class: 'member' }, h('span', { class: 'big-emoji' }, heroEmoji(s)),
-          h('div', {}, h('b', {}, `${s.name} · Lv ${levelFor(s, 'hero')}`), h('div', { class: 'sub' }, `${roleOf(s).emoji} ${roleOf(s).name} · ⚡ ${roleOf(s).power.name}`))),
+          h('div', {}, h('b', {}, `${s.name} · Lv ${levelFor(s, 'hero')}`), h('div', { class: 'sub' }, `${jobOf(s, 'hero').emoji} ${jobOf(s, 'hero').name} · ⚡ ${unitDefFor(s, 'hero').power.name}`))),
         ...s.party.map((id) => {
           const a = ANIMALS[id];
           const v = variantOf(s, id);
           return h('div', { class: 'member' }, h('span', { class: `big-emoji tier-${v?.tier ?? 'common'}`, style: v?.filter ? `filter:${v.filter}` : '' }, a.emoji),
             h('div', {}, h('b', {}, `${a.name} the ${v?.name ?? a.species} · Lv ${levelFor(s, id)}`),
-              h('div', { class: 'sub' }, `${a.role} · ⚡ ${a.power.name}${v?.special ? ' · 🌟 ' + v.special.name : ''}`),
+              h('div', { class: 'sub' }, `${jobOf(s, id).id === 'native' ? a.role : jobOf(s, id).emoji + ' ' + jobOf(s, id).name} · ⚡ ${unitDefFor(s, id).power.name}${v?.special ? ' · 🌟 ' + v.special.name : ''}`),
               nextForm(s, id)),
             s.party.length > TEAM_MAX ? teamButton(s, id, () => academy(s, title, icon)) : '');
         })),
@@ -289,7 +276,9 @@ function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
         h('div', {}, `📖 English: level ${e.level} · ${e.correct}/${e.answered} right (${pct(e)})`),
         h('p', { class: 'sub' }, 'Levels go up after 3 right in a row, and down after 2 misses in a row.')),
     ),
-    rolePicker(s, () => academy(s, title, icon)),
+    h('div', { class: 'card' }, h('h3', {}, '🧑‍🤝‍🧑 Team and jobs'),
+      h('p', { class: 'sub' }, 'See every teammate, pick who fights, and change jobs. Magic jobs open as you level up.'),
+      h('button', { class: 'primary big', onclick: () => teamScreen(s, () => academy(s, title, icon)) }, 'Open the Team menu')),
     settingsCard(() => academy(s, title, icon)),
     h('div', { class: 'card' },
       h('h3', {}, '📜 Field Notes: real animal facts'),

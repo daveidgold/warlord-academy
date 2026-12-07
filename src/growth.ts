@@ -1,4 +1,5 @@
-import { ANIMALS, HERO, PowerMove, UnitDef } from './data/units';
+import { ANIMALS, HERO, UnitDef } from './data/units';
+import { JOB_MAX, Job, jobById, jobLevelOf, jobsFor } from './data/jobs';
 import { applyGear } from './gear/gear';
 import type { Save } from './state';
 
@@ -24,47 +25,71 @@ export function applyLevel(def: UnitDef, level: number): UnitDef {
   return { ...def, hp: def.hp + 2 * n, atk: def.atk + Math.floor(n / 2), def: def.def + Math.floor(n / 3) };
 }
 
-// ===================== Hero roles =====================
-export interface Role {
-  id: string;
-  name: string;
-  emoji: string;
-  desc: string;
-  unlock: { level?: number; cleared?: string; text: string };
-  mods: Partial<Record<'hp' | 'atk' | 'def' | 'move' | 'range' | 'speed', number>>;
-  power: PowerMove;
-}
-
-export const ROLES: Role[] = [
-  { id: 'squire', name: 'Squire', emoji: '🛡️', desc: 'Sturdy fighter up close.', unlock: { text: 'Ready from the start' }, mods: {},
-    power: HERO.power },
-  { id: 'archer', name: 'Archer', emoji: '🏹', desc: 'Shoots from 3 squares away.', unlock: { level: 2, text: 'Reach level 2' },
-    mods: { hp: -4, atk: -1, def: -1, range: 2 },
-    power: { name: 'Arrow Rain', desc: 'Hits the target and every enemy next to it.', effect: 'area' } },
-  { id: 'healer', name: 'Healer', emoji: '✨', desc: 'Keeps the team healthy.', unlock: { level: 3, text: 'Reach level 3' },
-    mods: { hp: -2, atk: -2, range: 1 },
-    power: { name: 'Healing Light', desc: 'Zaps the enemy, then heals the whole team.', effect: 'heal' } },
-  { id: 'ninja', name: 'Ninja', emoji: '🥷', desc: 'Fast and sneaky.', unlock: { cleared: 'bamboo', text: 'Win at the Bamboo Grove' },
-    mods: { hp: -4, def: -1, move: 2, speed: 3 },
-    power: { name: 'Smoke Strike', desc: 'Vanishes in smoke and hits right past armor.', effect: 'pierce' } },
-];
+// ===================== Jobs (hero roles are hero jobs) =====================
+export type Role = Job;
+/** Hero jobs, kept under the old name. */
+export const ROLES: Job[] = jobsFor('hero');
 
 /** The hero grows up after the final battle. */
 export const heroEmoji = (s: Save) => (s.flags?.grownUp ? '🧑' : '🧒');
 
-export const roleOf = (s: Save): Role => ROLES.find((r) => r.id === s.heroRole) ?? ROLES[0];
+const kindOf = (id: string): 'hero' | 'animal' => (id === 'hero' ? 'hero' : 'animal');
+export const jobIdOf = (s: Save, id: string): string =>
+  s.jobs?.[id] ?? (id === 'hero' ? s.heroRole ?? 'squire' : 'native');
+export const jobOf = (s: Save, id: string): Job => {
+  const j = jobById(jobIdOf(s, id));
+  return j && j.for === kindOf(id) ? j : jobsFor(kindOf(id))[0];
+};
+export const roleOf = (s: Save): Job => jobOf(s, 'hero');
+export const jpOf = (s: Save, id: string, job: string) => s.jp?.[id]?.[job] ?? 0;
+export const jobLevelFor = (s: Save, id: string, job = jobOf(s, id).id) => jobLevelOf(jpOf(s, id, job));
 
-export function roleUnlocked(s: Save, r: Role): boolean {
-  if (r.unlock.level && levelFor(s, 'hero') < r.unlock.level) return false;
-  if (r.unlock.cleared && !s.cleared.includes(r.unlock.cleared)) return false;
+export function jobUnlocked(s: Save, id: string, j: Job): boolean {
+  if (j.for !== kindOf(id)) return false;
+  if (j.unlock.level && levelFor(s, id) < j.unlock.level) return false;
+  if (j.unlock.cleared && !s.cleared.includes(j.unlock.cleared)) return false;
+  if (j.unlock.jobs?.some(([jid, lv]) => jobLevelFor(s, id, jid) < lv)) return false;
+  return true;
+}
+export const roleUnlocked = (s: Save, r: Job) => jobUnlocked(s, 'hero', r);
+export const unlockedJobs = (s: Save, id: string) => jobsFor(kindOf(id)).filter((j) => jobUnlocked(s, id, j));
+/** Jobs this teammate has mastered (top job level). */
+export const masteredJobs = (s: Save, id: string) => jobsFor(kindOf(id)).filter((j) => jobLevelFor(s, id, j.id) >= JOB_MAX);
+
+export function setJob(s: Save, id: string, jobId: string): boolean {
+  const j = jobById(jobId);
+  if (!j || !jobUnlocked(s, id, j)) return false;
+  s.jobs = { ...s.jobs, [id]: jobId };
+  if (id === 'hero') s.heroRole = jobId;
   return true;
 }
 
-function applyRole(def: UnitDef, r: Role): UnitDef {
-  const out = { ...def, role: r.name, power: r.power };
-  for (const [k, v] of Object.entries(r.mods)) (out as unknown as Record<string, number>)[k] += v!;
+function applyJob(def: UnitDef, j: Job, jobLv: number, mastered: Job[]): UnitDef {
+  const out = { ...def, role: j.id === 'native' ? def.role : j.name, power: j.power ?? def.power };
+  const add = (k: string, v: number) => { (out as unknown as Record<string, number>)[k] += v; };
+  for (const [k, v] of Object.entries(j.mods)) add(k, v!);
+  add('hp', jobLv - 1); // each job level makes you a little tougher
+  for (const m of mastered) add(m.mastery.stat, m.mastery.amount);
   out.hp = Math.max(10, out.hp);
+  out.move = Math.max(2, out.move);
   return out;
+}
+
+export interface JobUp { id: string; job: Job; from: number; to: number; newJobs: Job[] }
+
+/** Add job points to each teammate's current job and report job level-ups. */
+export function grantJp(s: Save, gains: Record<string, number>): JobUp[] {
+  const ups: JobUp[] = [];
+  for (const [id, amount] of Object.entries(gains)) {
+    if (!amount) continue;
+    const job = jobOf(s, id);
+    const before = unlockedJobs(s, id).map((j) => j.id);
+    const from = jobLevelFor(s, id, job.id);
+    s.jp = { ...s.jp, [id]: { ...s.jp?.[id], [job.id]: jpOf(s, id, job.id) + amount } };
+    const to = jobLevelFor(s, id, job.id);
+    if (to > from) ups.push({ id, job, from, to, newJobs: unlockedJobs(s, id).filter((j) => !before.includes(j.id)) });
+  }
+  return ups;
 }
 
 // ===================== Animal color forms =====================
@@ -170,8 +195,9 @@ export function unitDefFor(s: Save, id: string): UnitDef {
 
 /** Level plus role or colour form, before gear. */
 export function baseDefFor(s: Save, id: string): UnitDef {
-  const base = id === 'hero' ? applyRole({ ...HERO, name: s.name || 'You', emoji: heroEmoji(s) }, roleOf(s)) : applyVariant(ANIMALS[id], variantOf(s, id));
-  return applyLevel(base, levelFor(s, id));
+  const raw = id === 'hero' ? { ...HERO, name: s.name || 'You', emoji: heroEmoji(s) } : applyVariant(ANIMALS[id], variantOf(s, id));
+  const job = jobOf(s, id);
+  return applyLevel(applyJob(raw, job, jobLevelFor(s, id, job.id), masteredJobs(s, id)), levelFor(s, id));
 }
 
 export interface LevelUp {
@@ -188,7 +214,7 @@ export function grantXp(s: Save, gains: Record<string, number>): LevelUp[] {
   for (const [id, amount] of Object.entries(gains)) {
     if (!amount) continue;
     const from = levelFor(s, id);
-    const rolesBefore = id === 'hero' ? ROLES.filter((r) => roleUnlocked(s, r)).map((r) => r.id) : [];
+    const rolesBefore = unlockedJobs(s, id).map((r) => r.id);
     const formBefore = variantOf(s, id)?.name;
     s.xp = { ...s.xp, [id]: xpOf(s, id) + amount };
     const to = levelFor(s, id);
@@ -197,7 +223,7 @@ export function grantXp(s: Save, gains: Record<string, number>): LevelUp[] {
       ups.push({
         id, from, to,
         newForm: form && form.name !== formBefore ? form : undefined,
-        newRoles: id === 'hero' ? ROLES.filter((r) => roleUnlocked(s, r) && !rolesBefore.includes(r.id)) : [],
+        newRoles: unlockedJobs(s, id).filter((r) => !rolesBefore.includes(r.id)),
       });
     }
   }

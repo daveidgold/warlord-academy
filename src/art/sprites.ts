@@ -60,6 +60,8 @@ const HERO_OUTFIT: Record<string, Partial<Biped>> = {
   archer: { outfit: '#3f8f4a', weapon: 'bow' },
   healer: { outfit: '#e8e2f5', weapon: 'staff' },
   ninja: { outfit: '#2e2e3e', weapon: 'shuriken', mask: true },
+  mage: { outfit: '#6a3fb8', weapon: 'staff' },
+  sage: { outfit: '#3fa0d8', weapon: 'staff' },
 };
 
 export function heroSpec(role: string, grown: boolean): Biped {
@@ -251,7 +253,7 @@ function other(x: Other): string {
 const cache = new Map<string, string>();
 
 /** SVG markup for a character, or '' if we have no art for it (falls back to emoji). */
-export function spriteSvg(id: string, opts: { role?: string; grown?: boolean } = {}): string {
+export function spriteSvg(id: string, opts: { role?: string; job?: string; grown?: boolean } = {}): string {
   const key = `${id}|${opts.role ?? ''}|${opts.grown ? 1 : 0}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;

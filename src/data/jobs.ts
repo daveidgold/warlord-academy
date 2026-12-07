@@ -1,0 +1,72 @@
+import type { PowerMove } from './units';
+
+/** Stats a job can change. */
+export type Stat = 'hp' | 'atk' | 'def' | 'move' | 'range' | 'speed';
+
+export interface Job {
+  id: string;
+  name: string;
+  emoji: string;
+  desc: string;
+  for: 'hero' | 'animal';
+  magic?: boolean;
+  /** What it takes to open this job. All parts must be met. */
+  unlock: { level?: number; cleared?: string; jobs?: [string, number][]; text: string };
+  mods: Partial<Record<Stat, number>>;
+  /** Animals keep their own power unless the job brings a new one. */
+  power?: PowerMove;
+  /** Kept forever once the job reaches the top job level. */
+  mastery: { stat: Stat; amount: number; text: string };
+}
+
+export const JOB_MAX = 5;
+/** Job points needed for each job level: Lv1 0, Lv2 15, Lv3 40, Lv4 80, Lv5 130. */
+export const JP_TO_REACH = [0, 0, 15, 40, 80, 130];
+export const jobLevelOf = (jp: number) => { let lv = 1; while (lv < JOB_MAX && jp >= JP_TO_REACH[lv + 1]) lv++; return lv; };
+
+export const JOBS: Job[] = [
+  // ----- hero -----
+  { id: 'squire', name: 'Squire', emoji: '🛡️', for: 'hero', desc: 'Sturdy fighter up close.', unlock: { text: 'Ready from the start' }, mods: {},
+    power: { name: 'Shield Bash', desc: 'Strong hit that stuns the enemy for a turn.', effect: 'stun' },
+    mastery: { stat: 'hp', amount: 4, text: '+4 HP in every job' } },
+  { id: 'archer', name: 'Archer', emoji: '🏹', for: 'hero', desc: 'Shoots from 3 squares away.', unlock: { level: 2, text: 'Reach level 2' },
+    mods: { hp: -4, atk: -1, def: -1, range: 2 },
+    power: { name: 'Arrow Rain', desc: 'Hits the target and every enemy next to it.', effect: 'area' },
+    mastery: { stat: 'speed', amount: 1, text: '+1 speed in every job' } },
+  { id: 'healer', name: 'Healer', emoji: '✨', for: 'hero', magic: true, desc: 'Keeps the team healthy.', unlock: { level: 3, text: 'Reach level 3' },
+    mods: { hp: -2, atk: -2, range: 1 },
+    power: { name: 'Healing Light', desc: 'Zaps the enemy, then heals the whole team.', effect: 'heal', element: 'light' },
+    mastery: { stat: 'def', amount: 1, text: '+1 defense in every job' } },
+  { id: 'ninja', name: 'Ninja', emoji: '🥷', for: 'hero', desc: 'Fast and sneaky.', unlock: { cleared: 'bamboo', text: 'Win at the Bamboo Grove' },
+    mods: { hp: -4, def: -1, move: 2, speed: 3 },
+    power: { name: 'Smoke Strike', desc: 'Vanishes in smoke and hits right past armor.', effect: 'pierce', element: 'shadow' },
+    mastery: { stat: 'speed', amount: 1, text: '+1 speed in every job' } },
+  { id: 'mage', name: 'Mage', emoji: '🔮', for: 'hero', magic: true, desc: 'Casts fire from far away.', unlock: { jobs: [['healer', 2]], text: 'Healer job level 2' },
+    mods: { hp: -5, def: -1, range: 2 },
+    power: { name: 'Fireball', desc: 'A ball of fire that hits the target and every enemy next to it.', effect: 'area', element: 'fire' },
+    mastery: { stat: 'atk', amount: 1, text: '+1 attack in every job' } },
+  { id: 'sage', name: 'Sky Sage', emoji: '⚡', for: 'hero', magic: true, desc: 'Calls down thunder that stuns.', unlock: { jobs: [['mage', 3]], text: 'Mage job level 3' },
+    mods: { hp: -3, range: 2, speed: 1 },
+    power: { name: 'Thunderclap', desc: 'Lightning strikes and stuns the enemy for a turn.', effect: 'stun', element: 'thunder' },
+    mastery: { stat: 'atk', amount: 1, text: '+1 attack in every job' } },
+  // ----- animals -----
+  { id: 'native', name: 'Natural', emoji: '🐾', for: 'animal', desc: 'Fights the way this animal does in the wild.', unlock: { text: 'Ready from the start' }, mods: {},
+    mastery: { stat: 'hp', amount: 4, text: '+4 HP in every job' } },
+  { id: 'swift', name: 'Swiftpaw', emoji: '💨', for: 'animal', desc: 'Quick feet, quick turns.', unlock: { level: 2, text: 'Reach level 2' },
+    mods: { hp: -3, move: 1, speed: 2 },
+    mastery: { stat: 'speed', amount: 1, text: '+1 speed in every job' } },
+  { id: 'shield', name: 'Shieldbearer', emoji: '🛡️', for: 'animal', desc: 'Wears armor and protects friends.', unlock: { level: 3, text: 'Reach level 3' },
+    mods: { hp: 6, def: 2, move: -1, speed: -1 },
+    mastery: { stat: 'def', amount: 1, text: '+1 defense in every job' } },
+  { id: 'druid', name: 'Druid', emoji: '🌿', for: 'animal', magic: true, desc: 'Nature magic that heals.', unlock: { jobs: [['native', 2]], text: 'Natural job level 2' },
+    mods: { hp: -2, atk: -1, range: 1 },
+    power: { name: "Nature's Gift", desc: 'Vines strike the enemy, then leaves heal the whole team.', effect: 'heal', element: 'nature' },
+    mastery: { stat: 'hp', amount: 3, text: '+3 HP in every job' } },
+  { id: 'mystic', name: 'Mystic', emoji: '🌙', for: 'animal', magic: true, desc: 'Spirit magic from far away.', unlock: { jobs: [['druid', 2]], text: 'Druid job level 2' },
+    mods: { hp: -4, def: -1, range: 2 },
+    power: { name: 'Spirit Bolt', desc: 'A glowing spirit flies past armor.', effect: 'pierce', element: 'spirit' },
+    mastery: { stat: 'atk', amount: 1, text: '+1 attack in every job' } },
+];
+
+export const jobById = (id: string) => JOBS.find((j) => j.id === id);
+export const jobsFor = (who: 'hero' | 'animal') => JOBS.filter((j) => j.for === who);

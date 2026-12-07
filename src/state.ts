@@ -21,7 +21,9 @@ export interface Save {
   posBy?: Record<string, { x: number; y: number }>; // overworld position per land
   country?: string; // land the player is in
   xp?: Record<string, number>; // XP by unit id
-  heroRole?: string; // squire, archer, healer, ninja
+  heroRole?: string; // legacy: hero job id (kept in sync with jobs.hero)
+  jobs?: Record<string, string>; // current job by unit id
+  jp?: Record<string, Record<string, number>>; // job points by unit id, then job id
   parent?: import('./parent').ParentSettings; // parent corner settings and custom lists
   log?: import('./parent').LogEntry[]; // recent answers for the parent report
   team?: string[]; // animals that go into battle (max 4); unset means the first 4 in party

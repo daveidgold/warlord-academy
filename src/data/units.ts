@@ -1,9 +1,13 @@
 export type Effect = 'none' | 'area' | 'heal' | 'stun' | 'pierce';
 
+/** How a power looks when used. */
+export type Element = 'fire' | 'thunder' | 'nature' | 'spirit' | 'light' | 'shadow';
+
 export interface PowerMove {
   name: string;
   desc: string;
   effect: Effect;
+  element?: Element;
 }
 
 export interface UnitDef {

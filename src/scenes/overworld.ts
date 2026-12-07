@@ -14,6 +14,7 @@ import { sfx } from '../sfx';
 import { Save, store } from '../state';
 import { dialogue, h, modal, mount, setHeroName, wait } from '../ui';
 import { gearScreen } from './gear';
+import { teamScreen } from './team';
 import { travelScreen } from './travel';
 import { ask } from './question';
 import { hud, isOpen, nextHint, visit, worldMapReturn } from './screens';
@@ -144,7 +145,8 @@ export function overworld(s: Save): void {
 
   mount(h('div', { class: `scene ow-scene ${def.theme.cls}` },
     hud(s),
-    h('div', { class: 'ow-head' }, h('h2', {}, `${land.emoji} ${land.name}`), mpRow),
+    h('div', { class: 'ow-head' }, h('h2', {}, `${land.emoji} ${land.name}`), mpRow,
+      h('button', { class: 'small team-open', onclick: () => { if (busy) return; leave(); teamScreen(s, () => worldMapReturn(s)); } }, '🧑‍🤝‍🧑 Team')),
     viewport,
     toast,
     h('p', { class: 'hint' }, `${nextHint(s)} · Walk with arrow keys or tap a spot.`),
