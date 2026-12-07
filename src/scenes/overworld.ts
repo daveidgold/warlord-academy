@@ -297,7 +297,7 @@ export function overworld(s: Save): void {
     await dialogue([{ who: 'Study Stone', text: `Answer my questions. Each right answer gives your whole team ${STUDY_GAIN} MP.` }], scene);
     let right = 0;
     for (let i = 0; i < 3 && !teamFull(s); i++) {
-      const q = scroll ? historyQuestion(Math.random, s.progress.english.level) : nextQuestion(Math.random, s.progress);
+      const q = scroll ? historyQuestion(Math.random, s.progress.english.level, s.country) : nextQuestion(Math.random, s.progress);
       const a = await ask(q, `Study Stone (${i + 1} of 3)`);
       s.progress[q.subject] = recordAnswer(s.progress[q.subject], a.right);
       if (a.right) { right++; addTeamMp(s, STUDY_GAIN); }
