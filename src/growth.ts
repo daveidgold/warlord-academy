@@ -49,6 +49,9 @@ export const ROLES: Role[] = [
     power: { name: 'Smoke Strike', desc: 'Vanishes in smoke and hits right past armor.', effect: 'pierce' } },
 ];
 
+/** The hero grows up after the final battle. */
+export const heroEmoji = (s: Save) => (s.flags?.grownUp ? '🧑' : '🧒');
+
 export const roleOf = (s: Save): Role => ROLES.find((r) => r.id === s.heroRole) ?? ROLES[0];
 
 export function roleUnlocked(s: Save, r: Role): boolean {
@@ -123,6 +126,27 @@ export const VARIANTS: Record<string, Variant[]> = {
       special: { kind: 'mpRegen', name: 'Lucky Spirit', desc: '+1 MP at the start of each turn' },
       fact: 'Very rarely, a sika deer is born pure white. In Japan, white deer were thought to be lucky.' },
   ],
+  porcupine: [
+    { name: 'Crested Porcupine', tier: 'common', level: 1, fact: 'Crested porcupines have long black-and-white quills on their backs.' },
+    { name: 'White Crested Porcupine', tier: 'rare', level: RARE_LEVEL, filter: 'grayscale(1) brightness(1.6)', bonus: { hp: 4, def: 1 },
+      special: { kind: 'thorns', name: 'Sharp Quills', desc: 'Enemies that hit it take 2 damage' },
+      fact: 'Once in a while, a porcupine is born with white quills and fur. It is very rare.' },
+  ],
+  ibex: [
+    { name: 'Alpine Ibex', tier: 'common', level: 1, fact: 'Ibex have grippy hooves, a bit like rubber shoes, for climbing rocks.' },
+  ],
+  owl: [
+    { name: 'Little Owl', tier: 'common', level: 1, fact: 'Little owls are brown with white spots and bright yellow eyes.' },
+    { name: 'Pale Little Owl', tier: 'rare', level: RARE_LEVEL, filter: 'grayscale(.7) brightness(1.5)', bonus: { hp: 3, atk: 1 },
+      special: { kind: 'mpRegen', name: 'Wise Eyes', desc: '+1 MP at the start of each turn' },
+      fact: 'A leucistic owl has very pale feathers because it has less colour pigment.' },
+  ],
+  tortoise: [
+    { name: "Hermann's Tortoise", tier: 'common', level: 1, fact: "Hermann's tortoises have yellow and black patterns on their shells." },
+    { name: 'Albino Tortoise', tier: 'rare', level: RARE_LEVEL, filter: 'sepia(.5) brightness(1.6)', bonus: { hp: 5, def: 1 },
+      special: { kind: 'regen', name: 'Sun Nap', desc: 'Heals 3 HP at the start of each turn' },
+      fact: 'Albino tortoises have pale yellow shells and pink eyes. They are very rare.' },
+  ],
 };
 
 export function variantOf(s: Save, id: string): Variant | undefined {
@@ -146,7 +170,7 @@ export function unitDefFor(s: Save, id: string): UnitDef {
 
 /** Level plus role or colour form, before gear. */
 export function baseDefFor(s: Save, id: string): UnitDef {
-  const base = id === 'hero' ? applyRole({ ...HERO, name: s.name || 'You' }, roleOf(s)) : applyVariant(ANIMALS[id], variantOf(s, id));
+  const base = id === 'hero' ? applyRole({ ...HERO, name: s.name || 'You', emoji: heroEmoji(s) }, roleOf(s)) : applyVariant(ANIMALS[id], variantOf(s, id));
   return applyLevel(base, levelFor(s, id));
 }
 

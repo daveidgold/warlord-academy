@@ -1,5 +1,6 @@
 import { ANIMALS, STARTERS } from '../data/units';
-import { ACADEMY_INTRO, Place, VILLAGE_TALK } from '../data/world';
+import { ACADEMY_INTRO, ENDING, FINAL_BATTLE, Place, VILLAGE_TALK } from '../data/world';
+import { TEAM_MAX, activeTeam, joinTeam, toggleTeam } from '../mp';
 import { Save, load, newSave, store, wipe } from '../state';
 import { settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
@@ -10,7 +11,7 @@ import { gearScreen } from './gear';
 import { overworld } from './overworld';
 import { LANDS, landOf } from '../data/countries';
 import {
-  LevelUp, MAX_LEVEL, ROLES, VARIANTS, grantXp, levelFor, roleOf, roleUnlocked, variantOf, xpOf, xpToReach,
+  LevelUp, MAX_LEVEL, XP, heroEmoji, ROLES, VARIANTS, grantXp, levelFor, roleOf, roleUnlocked, variantOf, xpOf, xpToReach,
 } from '../growth';
 
 export function titleScreen(): void {
@@ -69,7 +70,9 @@ export function nextHint(s: Save): string {
   const next = land.country?.places.find((p) => p.hint && !s.cleared.includes(p.id));
   if (next) return next.hint!;
   if (land.id === 'ironhold') return 'Ironhold is free! Sail east from the river dock ⛵ to the Hidden Isles.';
-  return `${land.name} is free! More lands are coming soon.`;
+  if (land.id === 'isles') return 'The Hidden Isles are free! Take the ship ⛵ to Aurelia.';
+  if (land.id === 'aurelia') return 'Aurelia is free! Take the ship ⛵ to Olympos.';
+  return 'Every land is free! Level up your animals and find their rare colour forms.';
 }
 
 export function hud(s: Save): HTMLElement {
@@ -101,7 +104,9 @@ export async function visit(s: Save, p: Place): Promise<void> {
   }
   const def = p.battle!;
   const result = await runBattle(s, def);
-  const ups = grantXp(s, result.xp);
+  // Friends resting at the Academy train too, at half speed.
+  const resting = s.party.filter((id) => !activeTeam(s).includes(id));
+  const ups = grantXp(s, { ...result.xp, ...Object.fromEntries(resting.map((id) => [id, Math.floor((result.won ? XP.win : XP.loss) / 2)])) });
   store(s);
   if (result.won) {
     const rng = Math.random;
@@ -119,9 +124,15 @@ export async function visit(s: Save, p: Place): Promise<void> {
     if (firstClear) s.cleared.push(p.id);
     const recruit = firstClear && def.recruit && !s.party.includes(def.recruit) ? ANIMALS[def.recruit] : null;
     if (recruit) {
-      s.party.push(recruit.id);
-      s.factsSeen.push(recruit.species!);
+      // New friends catch up a bit so they are useful right away.
+      const team = activeTeam(s);
+      const low = team.length ? Math.min(...team.map((id) => xpOf(s, id))) : 0;
+      s.xp = { ...s.xp, [recruit.id]: Math.max(xpOf(s, recruit.id), Math.round(low * 0.7)) };
     }
+    const benched = recruit ? !joinTeam(s, recruit.id) : false;
+    if (recruit) s.factsSeen.push(recruit.species!);
+    const finale = firstClear && p.id === FINAL_BATTLE;
+    if (finale) { s.flags = { ...s.flags, grownUp: true }; }
     store(s);
     confetti();
     mount(h('div', { class: 'scene rewards' },
@@ -132,10 +143,13 @@ export async function visit(s: Save, p: Place): Promise<void> {
       recruit ? h('div', { class: 'recruit' },
         h('div', { class: 'big-emoji' }, recruit.emoji),
         h('div', {}, `${recruit.name} the ${recruit.species} joined your team!`),
-        h('div', { class: 'fact' }, `📜 Field Notes: ${recruit.facts![0]}`)) : null,
+        h('div', { class: 'fact' }, `📜 Field Notes: ${recruit.facts![0]}`),
+        benched ? h('p', { class: 'hint' }, `Your battle team is full, so ${recruit.name} will wait at the Academy. You can swap teammates there.`) : null) : null,
       xpPanel(s, result.xp, ups),
       h('p', { class: 'hint' }, 'Spend supplies at the 🎒 Gear & Crafting bench or the market stall.'),
-      h('button', { class: 'primary big', onclick: () => worldMap(s) }, 'Back to map ▸'),
+      finale
+        ? h('button', { class: 'primary big', onclick: () => ending(s) }, 'Continue ▸')
+        : h('button', { class: 'primary big', onclick: () => worldMap(s) }, 'Back to map ▸'),
     ));
   } else {
     store(s);
@@ -148,11 +162,40 @@ export async function visit(s: Save, p: Place): Promise<void> {
   }
 }
 
-const emojiOf = (id: string) => (id === 'hero' ? '🧒' : ANIMALS[id].emoji);
+let heroFace = '🧒';
+const emojiOf = (id: string) => (id === 'hero' ? heroFace : ANIMALS[id].emoji);
+
+function teamButton(s: Save, id: string, rerender: () => void): HTMLElement {
+  const inTeam = activeTeam(s).includes(id);
+  return h('button', {
+    class: `small team-btn${inTeam ? ' primary' : ''}`,
+    onclick: (e: Event) => {
+      if (!toggleTeam(s, id)) { (e.currentTarget as HTMLElement).textContent = 'Team full! Take one out first'; return; }
+      store(s); sfx.click(); rerender();
+    },
+  }, inTeam ? '⚔️ In team' : '💤 Resting');
+}
+
+/** The story ending after Vexmar. */
+async function ending(s: Save): Promise<void> {
+  const screen = h('div', { class: 'scene academy-bg ending' }, h('h1', {}, '🌅 Peace returns'));
+  mount(screen);
+  await dialogue(ENDING, screen);
+  confetti();
+  mount(h('div', { class: 'scene rewards ending' },
+    h('div', { class: 'grow' }, h('span', { class: 'small-you' }, '🧒'), h('span', { class: 'arrow' }, '➜'), h('span', { class: 'big-you' }, '🧑')),
+    h('h1', {}, `${s.name}, Academy Hero`),
+    h('p', {}, 'You freed Ironhold, the Hidden Isles, Aurelia and Olympos.'),
+    h('p', {}, `Hero level ${levelFor(s, 'hero')}   ·   ${s.party.length} animal friends: ${s.party.map((id) => ANIMALS[id].emoji).join(' ')}`),
+    h('div', { class: 'card' }, h('h3', {}, '📖 Chapter 2 is coming'), h('p', { class: 'sub' }, 'Keep exploring, level up your animals and find their rare colour forms. New adventures are on the way!')),
+    h('button', { class: 'primary big', onclick: () => worldMap(s) }, 'Keep exploring ▸'),
+  ));
+}
 const nameOf = (s: Save, id: string) => (id === 'hero' ? s.name : ANIMALS[id].name);
 
 /** XP bars for each teammate, plus level-up, new colour form and new role news. */
 function xpPanel(s: Save, gains: Record<string, number>, ups: LevelUp[]): HTMLElement {
+  heroFace = heroEmoji(s);
   if (ups.length) sfx.victory();
   return h('div', { class: 'xp-panel' },
     ...Object.entries(gains).map(([id, g]) => {
@@ -209,7 +252,8 @@ function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
     h('div', { class: 'grid2' },
       h('div', { class: 'card' },
         h('h3', {}, 'Your team'),
-        h('div', { class: 'member' }, h('span', { class: 'big-emoji' }, '🧒'),
+        s.party.length > TEAM_MAX ? h('p', { class: 'sub' }, `Up to ${TEAM_MAX} animals can join a battle. Tap to swap.`) : '',
+        h('div', { class: 'member' }, h('span', { class: 'big-emoji' }, heroEmoji(s)),
           h('div', {}, h('b', {}, `${s.name} · Lv ${levelFor(s, 'hero')}`), h('div', { class: 'sub' }, `${roleOf(s).emoji} ${roleOf(s).name} · ⚡ ${roleOf(s).power.name}`))),
         ...s.party.map((id) => {
           const a = ANIMALS[id];
@@ -217,7 +261,8 @@ function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
           return h('div', { class: 'member' }, h('span', { class: `big-emoji tier-${v?.tier ?? 'common'}`, style: v?.filter ? `filter:${v.filter}` : '' }, a.emoji),
             h('div', {}, h('b', {}, `${a.name} the ${v?.name ?? a.species} · Lv ${levelFor(s, id)}`),
               h('div', { class: 'sub' }, `${a.role} · ⚡ ${a.power.name}${v?.special ? ' · 🌟 ' + v.special.name : ''}`),
-              nextForm(s, id)));
+              nextForm(s, id)),
+            s.party.length > TEAM_MAX ? teamButton(s, id, () => academy(s, title, icon)) : '');
         })),
       h('div', { class: 'card' },
         h('h3', {}, 'Study record'),

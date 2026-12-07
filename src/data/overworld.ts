@@ -131,7 +131,96 @@ export const ISLES_OW: OverworldDef = {
   ],
 };
 
-export const OVERWORLDS: Record<string, OverworldDef> = { ironhold: IRONHOLD_OW, isles: ISLES_OW };
+export const AURELIA_OW: OverworldDef = {
+  country: 'aurelia',
+  map: [
+    '~~~~~~~~~~~~~~~~~~~~~~',
+    '~TT....MMM......TT..T~',
+    '~T.D.....M..f.f....=.~',
+    '~..=====.....f...===.~',
+    '~.hh.h.=..TT....=....~',
+    '~.h...h=.......==.MM.~',
+    '~..=======#=====..MM.~',
+    '~.......~~#~~.......T~',
+    '~T..ff..~~#~~..ff....~',
+    '~T.....=====......T..~',
+    '~..h..=.....=====..T.~',
+    '~~...=..TT......=...~~',
+    '~~~...........~~~~~~~~',
+    '~~~~~~~~~~~~~~~~~~~~~~',
+  ],
+  start: { x: 4, y: 3 },
+  theme: { trees: ['🌲', '🌳', '🌲'], blossoms: ['🍇'], houses: ['🏛️', '🏠'], mountains: ['🌋', '⛰️'], flowers: ['🌻', '🌼', '🌷'], cls: 'theme-aurelia' },
+  pois: [
+    { id: 'aurelia-dock', kind: 'dock', x: 3, y: 2, name: "Captain Suzu's ship", icon: '⛵' },
+    { id: 'forum', kind: 'elder', x: 5, y: 5, name: 'Senator Livia', place: 'forum', icon: '👩‍⚖️' },
+    { id: 'aurelia-merchant', kind: 'merchant', x: 4, y: 4, name: 'Forum market', icon: '🏺' },
+    { id: 'fiora', kind: 'friend', x: 2, y: 10, name: 'Fiora the Hoopoe', icon: '🐦' },
+    { id: 'villa', kind: 'academy', x: 19, y: 9, name: 'Hilltop Villa', place: 'villa', icon: '🏛️' },
+    { id: 'chest-vines', kind: 'chest', x: 11, y: 2, name: 'Vineyard chest', loot: { gold: 60, items: { herb_potion: 2 } } },
+    { id: 'chest-hill', kind: 'chest', x: 20, y: 10, name: 'Hill chest', loot: { iron: 4, wood: 3, items: { mp_tonic: 1 } } },
+    { id: 'stone-road', kind: 'stone', x: 8, y: 4, name: 'Scroll Stone' },
+    { id: 'stone-bridge', kind: 'stone', x: 15, y: 9, name: 'Scroll Stone' },
+    { id: 'aqueduct', kind: 'battle', x: 12, y: 5, name: 'Great Aqueduct', place: 'aqueduct', icon: '🌉' },
+    { id: 'camp', kind: 'battle', x: 5, y: 9, name: 'Legion Camp', place: 'camp', icon: '⛺' },
+    { id: 'arena', kind: 'battle', x: 20, y: 2, name: 'The Grand Arena', place: 'arena', icon: '🏟️' },
+  ],
+  friend: [
+    [{ who: 'Fiora the Hoopoe', text: 'Hoop-hoop! I am a hoopoe. I have a big crest of feathers that I can fan out like a crown!' }],
+    [{ who: 'Fiora the Hoopoe', text: 'Hoopoes poke their long beaks into the ground to find bugs.' }],
+    [{ who: 'Fiora the Hoopoe', text: 'Scroll Stones here ask about the Romans. They built roads, bridges and aqueducts!' }],
+  ],
+  merchant: [
+    { who: 'Tobin the Trader', text: 'Salve, friend! I followed you here. Roman shields are very sturdy, you know.', replies: ['Show me!', 'Just looking.'] },
+  ],
+};
+
+export const OLYMPOS_OW: OverworldDef = {
+  country: 'olympos',
+  map: [
+    '~~~~~~~~~~~~~~~~~~~~~~',
+    '~~..MMMM~~~~~~..MMM.~~',
+    '~..MM..M~~~~~..MM...~~',
+    '~.D...=.~~~~~.=....=.~',
+    '~..hh.=..~~~..=.ff.=.~',
+    '~.h..h=====#===.ff.=.~',
+    '~..f..=..~~~~.....=..~',
+    '~.ff..=..~~~~..T..=..~',
+    '~..f..=======...TT=..~',
+    '~T....=.....=.......~~',
+    '~TT..===....=====...~~',
+    '~~.........T....=..~~~',
+    '~~~~.....~~~~~~~~~~~~~',
+    '~~~~~~~~~~~~~~~~~~~~~~',
+  ],
+  start: { x: 3, y: 3 },
+  theme: { trees: ['🌲', '🌳'], blossoms: ['🫒'], houses: ['🏛️', '🏠'], mountains: ['🏔️', '⛰️'], flowers: ['🌼', '🌸', '🌺'], cls: 'theme-olympos' },
+  pois: [
+    { id: 'olympos-dock', kind: 'dock', x: 2, y: 3, name: "Captain Suzu's ship", icon: '⛵' },
+    { id: 'agora', kind: 'elder', x: 4, y: 5, name: 'Elder Theon', place: 'agora', icon: '👴' },
+    { id: 'olympos-merchant', kind: 'merchant', x: 1, y: 4, name: 'Agora market', icon: '🏺' },
+    { id: 'delphi', kind: 'friend', x: 2, y: 11, name: 'Delphi the Dolphin', icon: '🐬' },
+    { id: 'temple', kind: 'academy', x: 4, y: 10, name: 'Owl Temple', place: 'temple', icon: '🏛️' },
+    { id: 'chest-peak', kind: 'chest', x: 6, y: 2, name: 'Mountain chest', loot: { gold: 80, items: { herb_potion: 2 } } },
+    { id: 'chest-shore', kind: 'chest', x: 20, y: 6, name: 'Shore chest', loot: { iron: 5, herbs: 3, items: { mp_tonic: 1 } } },
+    { id: 'stone-agora', kind: 'stone', x: 8, y: 9, name: 'Scroll Stone' },
+    { id: 'stone-hill', kind: 'stone', x: 17, y: 3, name: 'Scroll Stone' },
+    { id: 'olive', kind: 'battle', x: 5, y: 7, name: 'Olive Grove', place: 'olive', icon: '🫒' },
+    { id: 'theatre', kind: 'battle', x: 14, y: 9, name: 'Hillside Theatre', place: 'theatre', icon: '🎭' },
+    { id: 'acropolis', kind: 'battle', x: 19, y: 1, name: 'The Acropolis', place: 'acropolis', icon: '🏛️' },
+    { id: 'citadel', kind: 'battle', x: 15, y: 1, name: 'Storm Citadel', place: 'citadel', icon: '⛈️' },
+  ],
+  friend: [
+    [{ who: 'Delphi the Dolphin', text: 'Splash! Dolphins breathe air through a blowhole on top of their heads.' }],
+    [{ who: 'Delphi the Dolphin', text: 'The ancient Greeks painted dolphins on pots and walls. They thought dolphins were good luck for sailors!' }],
+    [{ who: 'Delphi the Dolphin', text: 'Scroll Stones here ask about ancient Greece. Read every word!' }],
+  ],
+  merchant: [
+    { who: 'Tobin the Trader', text: 'Kalimera! That means good morning in Greek. My best gear is here for the final battle!', replies: ['Show me!', 'Just looking.'] },
+  ],
+};
+
+export const OVERWORLDS: Record<string, OverworldDef> = { ironhold: IRONHOLD_OW, isles: ISLES_OW, aurelia: AURELIA_OW, olympos: OLYMPOS_OW };
 
 export const poiAt = (def: OverworldDef, x: number, y: number) => def.pois.find((p) => p.x === x && p.y === y);
 

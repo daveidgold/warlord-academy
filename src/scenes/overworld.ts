@@ -3,7 +3,8 @@ import { OVERWORLDS, OverworldDef, Poi, findPath as findPathIn, poiAt as poiAtIn
 import { allPlaces, landOf } from '../data/countries';
 import { ITEMS } from '../gear/items';
 import { ensureGear } from '../gear/gear';
-import { STUDY_GAIN, addTeamMp, getMp, mpMax, teamFull, teamIds } from '../mp';
+import { STUDY_GAIN, activeTeam, addTeamMp, getMp, mpMax, teamFull, teamIds } from '../mp';
+import { heroEmoji } from '../growth';
 import { nextQuestion, recordAnswer } from '../questions/engine';
 import { historyQuestion } from '../questions/history';
 import { reducedMotion } from '../settings';
@@ -93,16 +94,17 @@ export function overworld(s: Save): void {
     place(el, p.x, p.y);
     world.append(el);
   }
-  const partnerId = s.party[s.party.length - 1];
+  const team = activeTeam(s);
+  const partnerId = team[team.length - 1] ?? s.party[0];
   const partner = h('div', { class: 'ow-actor partner' }, h('span', {}, ANIMALS[partnerId]?.emoji ?? ''));
-  const player = h('div', { class: 'ow-actor player' }, h('span', {}, '🧒'), h('span', { class: 'ow-shadow' }));
+  const player = h('div', { class: 'ow-actor player' }, h('span', {}, heroEmoji(s)), h('span', { class: 'ow-shadow' }));
   world.append(partner, player);
   const clouds = h('div', { class: 'ow-clouds' });
   const viewport = h('div', { class: 'ow-viewport', tabindex: 0, 'aria-label': 'World map. Use arrow keys or tap to walk.' }, world, clouds);
   const toast = h('div', { class: 'ow-toast', hidden: true });
 
   const mpRow = h('div', { class: 'mp-row' }, ...teamIds(s).map((id) => {
-    const emoji = id === 'hero' ? '🧒' : ANIMALS[id].emoji;
+    const emoji = id === 'hero' ? heroEmoji(s) : ANIMALS[id].emoji;
     const pct = (100 * getMp(s, id)) / mpMax(s, id);
     return h('span', { class: 'mp-chip', title: 'MP' }, emoji,
       h('span', { class: 'mp-mini' }, h('span', { style: `width:${pct}%` })),

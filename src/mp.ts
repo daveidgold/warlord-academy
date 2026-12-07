@@ -6,7 +6,32 @@ export const POWER_COST = 3;
 export const FOCUS_GAIN = { right: 3, wrong: 1 };
 export const STUDY_GAIN = 2; // per right answer at a Study Stone, for every teammate
 
-export const teamIds = (s: Save): string[] => ['hero', ...s.party];
+export const TEAM_MAX = 4;
+
+/** Animals that go into battle: the chosen team, or the first four friends. */
+export const activeTeam = (s: Save): string[] =>
+  (s.team ?? s.party).filter((id) => s.party.includes(id)).slice(0, TEAM_MAX);
+
+export const teamIds = (s: Save): string[] => ['hero', ...activeTeam(s)];
+
+/** Put an animal in or out of the battle team. Returns false if the team is full. */
+export function toggleTeam(s: Save, id: string): boolean {
+  const cur = activeTeam(s);
+  if (cur.includes(id)) s.team = cur.filter((x) => x !== id);
+  else if (cur.length >= TEAM_MAX) return false;
+  else s.team = [...cur, id];
+  return true;
+}
+
+/** A new friend joins the battle team if there is room. */
+export function joinTeam(s: Save, id: string): boolean {
+  if (!s.party.includes(id)) s.party.push(id);
+  const cur = activeTeam(s);
+  if (cur.includes(id)) return true;
+  if (cur.length >= TEAM_MAX) { s.team = cur; return false; }
+  s.team = [...cur, id];
+  return true;
+}
 
 export const mpMax = (s: Save, id: string): number => maxMp(s.equipment?.[id]);
 

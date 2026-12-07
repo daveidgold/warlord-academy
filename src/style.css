@@ -445,3 +445,27 @@ button.focus { background: #1f5a6e; border-color: #4fb6d6; }
 .role.chosen { outline: 3px solid #f0b400; background: rgba(240,180,0,.18); }
 .role:disabled { opacity: .55; }
 .role-emoji { font-size: 26px; }
+
+/* v0.6 Aurelia and Olympos */
+.board.theme-aurelia .tile.grass { background: #a9b764; }
+.board.theme-aurelia .tile.grass:nth-child(odd) { background: #a2b05d; }
+.board.theme-aurelia .tile.cover { background: #c9b98a; }
+.board.theme-olympos .tile.grass { background: #9cbf6e; }
+.board.theme-olympos .tile.grass:nth-child(odd) { background: #95b867; }
+.board.theme-olympos .tile.cover { background: #6f9a4e; }
+.theme-aurelia .ow-grass { background-color: #a6b75f; }
+.theme-aurelia .ow-grass.v1 { background-color: #a0b159; }
+.theme-aurelia .ow-grass.v2 { background-color: #adbe66; }
+.theme-aurelia .ow-viewport { background: #2a6fa8; }
+.theme-olympos .ow-grass { background-color: #9cc46b; }
+.theme-olympos .ow-grass.v1 { background-color: #96be65; }
+.theme-olympos .ow-grass.v2 { background-color: #a3ca72; }
+.theme-olympos .ow-viewport { background: #1f86c7; }
+.unit.phase2 .emoji { animation: rage 1s ease-in-out infinite; filter: drop-shadow(0 0 6px #ff3b3b); }
+@keyframes rage { 50% { transform: scale(1.12); } }
+.team-btn { margin-left: auto; white-space: nowrap; }
+.member { align-items: center; }
+.ending .grow { font-size: 64px; display: flex; gap: 18px; justify-content: center; align-items: center; margin: 10px 0; }
+.ending .grow .small-you { font-size: 40px; opacity: .7; }
+.ending .grow .arrow { font-size: 32px; color: var(--muted); }
+.ending .grow .big-you { animation: rowPop 1s ease-out; }

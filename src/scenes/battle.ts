@@ -1,5 +1,5 @@
 import { ENEMIES, UnitDef } from '../data/units';
-import { BattleDef, LOSE_LINES } from '../data/world';
+import { BattleDef, LOSE_LINES, PHASES } from '../data/world';
 import {
   Battle, Unit, outcome, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
 } from '../battle/logic';
@@ -60,16 +60,17 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     tiles.push([]);
     for (let x = 0; x < b.w; x++) {
       const t = b.map[y][x];
-      const isles = def.theme === 'isles';
       const cls = ({ T: 'tree', R: 'rock', '~': 'water', '^': 'hill', f: 'cover', ',': 'shallow' } as Record<string, string>)[t] ?? 'grass';
-      const deco = t === 'T' ? '🌲' : t === 'R' ? '🪨' : t === 'f' ? (isles ? '🎋' : '🌿') : t === '^' ? '⛰️' : '';
+      const cover = ({ isles: '🎋', aurelia: '🏛️', olympos: '🫒' } as Record<string, string>)[def.theme ?? ''] ?? '🌿';
+      const tree = def.theme === 'aurelia' || def.theme === 'olympos' ? '🌳' : '🌲';
+      const deco = t === 'T' ? tree : t === 'R' ? '🪨' : t === 'f' ? cover : t === '^' ? '⛰️' : '';
       const tile = h('div', { class: `tile ${cls}`, 'data-x': x, 'data-y': y }, deco);
       tiles[y].push(tile);
       board.append(tile);
     }
   }
   const sprites = new Map<number, HTMLElement>();
-  for (const u of b.units) {
+  const addSprite = (u: Unit) => {
     const el = h('div', { class: `unit ${u.team}` },
       h('span', { class: 'emoji' }, u.def.emoji),
       h('span', { class: 'hpbar' }, h('span', { class: 'hpfill' })),
@@ -83,7 +84,35 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     el.style.setProperty('--bob', `${(u.uid % 5) * 0.3}s`);
     sprites.set(u.uid, el);
     board.append(el);
-  }
+  };
+  b.units.forEach(addSprite);
+
+  /** Bosses with a second form come back stronger, with helpers. */
+  const checkPhases = async () => {
+    for (const u of [...b.units]) {
+      const ph = u.team === 'enemy' && u.hp <= 0 ? PHASES[u.def.id] : undefined;
+      if (!ph) continue;
+      draw();
+      await wait(500);
+      await dialogue(ph.lines, screen);
+      u.def = ENEMIES[ph.next];
+      u.hp = u.maxHp = u.def.hp;
+      u.stunned = false;
+      const el = sprites.get(u.uid)!;
+      (el.querySelector('.emoji') as HTMLElement).textContent = u.def.emoji;
+      el.classList.add('phase2');
+      for (const sm of ph.summon) {
+        if (b.units.some((o) => o.hp > 0 && o.x === sm.x && o.y === sm.y)) continue;
+        const nu = make(ENEMIES[sm.id], 'enemy', sm.x, sm.y);
+        b.units.push(nu);
+        addSprite(nu);
+      }
+      sfx.power();
+      say(`${u.def.name} appears!`);
+      draw();
+      await wait(400);
+    }
+  };
   const log = h('div', { class: 'log' });
   const info = h('div', { class: 'info' });
   const actions = h('div', { class: 'actions' });
@@ -414,6 +443,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       if (u.team === 'ally') await allyTurn(u);
       else await enemyTurn(u);
       clearMarks();
+      await checkPhases();
     }
   }
 

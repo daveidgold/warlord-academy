@@ -162,3 +162,97 @@ ENEMIES.kurokiba = {
     'Asian black bears have a cream-colored crescent on their chest, so they are called moon bears.',
   ],
 };
+
+// ----- Aurelia (Roman) -----
+ANIMALS.porcupine = {
+  id: 'porcupine', name: 'Pepper', species: 'Crested Porcupine', emoji: '🦔', role: 'Guardian',
+  hp: 28, atk: 7, def: 5, move: 3, range: 1, speed: 4,
+  power: { name: 'Quill Burst', desc: 'Rattles its quills and hits every enemy next to the target.', effect: 'area' },
+  facts: [
+    'Crested porcupines live in Italy and Africa. They are some of the biggest rodents in the world.',
+    'Porcupines cannot shoot their quills. The quills come loose when something bumps into them.',
+    'Some scientists think the Romans brought crested porcupines to Italy long ago.',
+  ],
+};
+ANIMALS.ibex = {
+  id: 'ibex', name: 'Rocco', species: 'Alpine Ibex', emoji: '🐐', role: 'Charger',
+  hp: 26, atk: 9, def: 3, move: 4, range: 1, speed: 6,
+  power: { name: 'Horn Charge', desc: 'A mighty head-butt that stuns the enemy.', effect: 'stun' },
+  facts: [
+    'Alpine ibex can climb almost straight up steep cliffs and even dam walls to lick salt.',
+    'A male ibex can have curved horns up to 1 meter long. That is as long as a baseball bat!',
+    'Ibex almost disappeared long ago. A park in Italy called Gran Paradiso helped save them.',
+  ],
+};
+
+ENEMIES.legionrat = {
+  id: 'legionrat', name: 'Legion Rat', species: 'Brown Rat', emoji: '🐀', role: 'Soldier',
+  hp: 20, atk: 8, def: 3, move: 4, range: 1, speed: 6,
+  power: { name: 'Nibble', desc: '', effect: 'none' },
+  facts: ['Rats are very smart. They can learn their names and find their way through mazes.'],
+};
+ENEMIES.scorpion = {
+  id: 'scorpion', name: 'Scorpion Archer', species: 'Yellow-tailed Scorpion', emoji: '🦂', role: 'Archer',
+  hp: 16, atk: 8, def: 2, move: 3, range: 3, speed: 5,
+  power: { name: 'Sting Bolt', desc: '', effect: 'none' },
+  facts: ['Scorpions glow blue-green under ultraviolet light. Scientists are still not sure why!'],
+};
+ENEMIES.taurox = {
+  id: 'taurox', name: 'Legate Taurox', species: 'Aurochs', emoji: '🐂', role: 'General',
+  hp: 54, atk: 12, def: 6, move: 3, range: 1, speed: 4,
+  power: { name: 'Stampede', desc: '', effect: 'none' },
+  facts: ['The aurochs was a giant wild cow that lived in Europe. The last one died in 1627.'],
+};
+
+// ----- Olympos (Greek) -----
+ANIMALS.owl = {
+  id: 'owl', name: 'Glaux', species: 'Little Owl', emoji: '🦉', role: 'Archer',
+  hp: 16, atk: 7, def: 1, move: 4, range: 3, speed: 8, flying: true,
+  power: { name: 'Night Dive', desc: 'A silent dive that goes right past armor.', effect: 'pierce' },
+  facts: [
+    "The little owl's science name is Athene noctua. It is named after the Greek goddess Athena.",
+    'Long ago, coins in Athens had a little owl on them.',
+    'Little owls bob their heads up and down when they are curious.',
+  ],
+};
+ANIMALS.tortoise = {
+  id: 'tortoise', name: 'Pebble', species: "Hermann's Tortoise", emoji: '🐢', role: 'Healer',
+  hp: 30, atk: 5, def: 7, move: 2, range: 1, speed: 2,
+  power: { name: 'Shell Shelter', desc: 'Bonks the enemy, then heals the whole team.', effect: 'heal' },
+  facts: [
+    "Hermann's tortoises live in Greece and other warm places around the Mediterranean Sea.",
+    'These tortoises can live for more than 50 years!',
+    'In winter, they dig into the ground and sleep until spring.',
+  ],
+};
+
+ENEMIES.viper = {
+  id: 'viper', name: 'Viper Hoplite', species: 'Nose-horned Viper', emoji: '🐍', role: 'Soldier',
+  hp: 20, atk: 9, def: 3, move: 3, range: 1, speed: 6,
+  power: { name: 'Fang Jab', desc: '', effect: 'none' },
+  facts: ['The nose-horned viper lives in Greece. It has a little soft horn on its nose.'],
+};
+ENEMIES.jackal = {
+  id: 'jackal', name: 'Jackal Runner', species: 'Golden Jackal', emoji: '🐕', role: 'Scout',
+  hp: 22, atk: 9, def: 3, move: 5, range: 1, speed: 8,
+  power: { name: 'Snap', desc: '', effect: 'none' },
+  facts: ['Golden jackals live in Greece. They call to each other with howls at night.'],
+};
+ENEMIES.leonix = {
+  id: 'leonix', name: 'General Leonix', species: 'Lion', emoji: '🦁', role: 'General',
+  hp: 60, atk: 13, def: 6, move: 3, range: 1, speed: 5,
+  power: { name: 'Mighty Roar', desc: '', effect: 'none' },
+  facts: ['Long ago, wild lions lived in parts of Greece. Old Greek writers wrote about them.'],
+};
+ENEMIES.vexmar = {
+  id: 'vexmar', name: 'Warlord Vexmar', species: 'Komodo Dragon', emoji: '🐲', role: 'Warlord',
+  hp: 64, atk: 13, def: 7, move: 3, range: 1, speed: 5,
+  power: { name: 'Iron Tail', desc: '', effect: 'none' },
+  facts: ['Komodo dragons are the biggest lizards in the world. They can be 3 meters long!'],
+};
+ENEMIES.vexmar2 = {
+  id: 'vexmar2', name: 'Vexmar Unleashed', species: 'Komodo Dragon', emoji: '🐉', role: 'Warlord',
+  hp: 56, atk: 15, def: 5, move: 4, range: 1, speed: 7,
+  power: { name: 'Storm Bite', desc: '', effect: 'none' },
+  facts: ['Komodo dragons smell with their forked tongues, just like snakes.'],
+};
