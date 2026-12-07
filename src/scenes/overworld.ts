@@ -9,6 +9,7 @@ import { pickFor, recordFor } from '../parent';
 import { historyQuestion } from '../questions/history';
 import { reducedMotion, settings } from '../settings';
 import { groundSvg, poiArt, propsFor } from '../art/world';
+import { lifeFor } from '../art/life';
 import { sfx } from '../sfx';
 import { Save, store } from '../state';
 import { dialogue, h, modal, mount, setHeroName, wait } from '../ui';
@@ -126,6 +127,11 @@ export function overworld(s: Save): void {
   world.append(partner, player);
   const clouds = h('div', { class: 'ow-clouds' });
   const viewport = h('div', { class: 'ow-viewport', tabindex: 0, 'aria-label': 'World map. Use arrow keys or tap to walk.' }, world, clouds);
+  if (fancy) {
+    const life = lifeFor(def.country, OVERWORLD, reducedMotion());
+    world.append(...life.world);
+    viewport.append(...life.view);
+  }
   const toast = h('div', { class: 'ow-toast', hidden: true });
 
   const mpRow = h('div', { class: 'mp-row' }, ...teamIds(s).map((id) => {

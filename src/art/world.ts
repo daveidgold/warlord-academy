@@ -53,6 +53,8 @@ export function rngFor(x: number, y: number, salt = 0): () => number {
 }
 
 const f = (n: number) => +n.toFixed(3);
+const puffs = (cx: number, cy: number, c = '#e8e8e8') =>
+  [0, 1, 2].map((i) => `<circle class="ow-puff" cx="${cx}" cy="${cy}" r="7" fill="${c}" style="animation-delay:${i}s"/>`).join('');
 
 // ---------------------------------------------------------------- ground
 
@@ -108,7 +110,7 @@ export function groundSvg({ map, land, pois }: GroundInput): string {
   out += `<rect width="${W}" height="${H}" fill="${P.waterDeep}"/>`;
   out += blob(isLand, 0.55, 0.6, P.water);
   // Foam, beach, then grass.
-  out += blob(isLand, 0.2, 0.4, P.foam, ' class="ow-foam" opacity=".55"');
+  out += blob(isLand, 0.2, 0.4, P.foam, ' opacity=".5"');
   out += blob(isLand, 0.12, 0.35, P.sand);
   out += blob(isLand, -0.05, 0.3, P.grass);
 
@@ -176,9 +178,9 @@ export function groundSvg({ map, land, pois }: GroundInput): string {
       waves += `<path d="M${f(wx)} ${f(wy)}q.08 -.07 .16 0t.16 0"/>`;
     }
   }
-  out += `<g class="ow-waves" stroke="#ffffff" stroke-opacity=".45" stroke-width=".035" fill="none" stroke-linecap="round">${waves}</g>`;
-
-  return `<svg class="ow-ground" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${out}</svg>`;
+  const vb = `viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"`;
+  // Waves live in their own layer so their motion does not repaint the ground.
+  return `<svg class="ow-ground" ${vb}>${out}</svg><svg class="ow-ground ow-waves" ${vb}><g stroke="#ffffff" stroke-opacity=".45" stroke-width=".035" fill="none" stroke-linecap="round">${waves}</g></svg>`;
 }
 
 // ---------------------------------------------------------------- props
@@ -260,7 +262,7 @@ function vines(): string {
 function cottage(): string {
   return svg(120, 120, `${shadow(60, 114, 46)}
     <rect x="76" y="14" width="14" height="30" fill="#9a8a7a" ${sw}/>
-    <circle class="ow-smoke-src" cx="83" cy="10" r="1" fill="none"/>
+    ${puffs(83, 8)}
     <rect x="20" y="56" width="80" height="56" fill="#f2e2bf" ${sw}/>
     <path d="M20 74 H100 M40 56 V112 M80 56 V112 M20 56 L40 74 M100 56 L80 74" stroke="#7a4a26" stroke-width="5"/>
     <path d="M8 62 L60 18 L112 62 Z" fill="#e3b34a" ${sw}/>
@@ -302,7 +304,7 @@ function peak(rock: string, dark: string, snow: boolean, volcano = false): strin
     <path d="M8 122 L52 30 L70 46 L84 18 L132 122 Z" fill="${rock}" ${sw}/>
     <path d="M84 18 L132 122 H96 L80 60 Z" fill="${dark}" opacity=".7"/>
     ${volcano
-      ? `<path d="M74 26 L84 18 L94 26 Z" fill="#ff7a2a" ${sw}/><circle class="ow-smoke-src" cx="84" cy="12" r="1" fill="none"/>`
+      ? `<path d="M74 26 L84 18 L94 26 Z" fill="#ff7a2a" ${sw}/>${puffs(84, 10, '#8a8070')}`
       : snow ? `<path d="M68 44 L84 18 L100 50 L92 44 L86 52 L78 42 Z" fill="#ffffff" ${sw}/><path d="M42 50 L52 30 L62 40 L56 46 L50 42 Z" fill="#ffffff" ${sw}/>` : ''}`);
 }
 

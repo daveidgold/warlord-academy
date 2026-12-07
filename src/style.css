@@ -661,11 +661,11 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 /* ===== Painted overworld (fancy graphics) ===== */
 .ow-world.fancy .ow-tile { background: none; box-shadow: none; animation: none; }
 .ow-ground-wrap { position: absolute; inset: 0; pointer-events: none; }
-.ow-ground { width: 100%; height: 100%; display: block; }
+.ow-ground { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ow-foam { animation: foam 3.5s ease-in-out infinite; }
 @keyframes foam { 50% { opacity: .25; } }
 .ow-waves { animation: waves 5s ease-in-out infinite alternate; }
-@keyframes waves { to { transform: translate(.18px, .04px); } }
+@keyframes waves { to { transform: translate(calc(var(--ot) * .18), calc(var(--ot) * .04)); } }
 .ow-prop {
   position: absolute; left: 0; top: 0; pointer-events: none;
   width: calc(var(--w) * var(--ot)); height: calc(var(--h) * var(--ot));
@@ -698,3 +698,60 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 }
 .ow-label span { white-space: nowrap; font-size: .72rem; font-weight: 700; background: #0f1320d9; padding: 2px 7px; border-radius: 99px; height: fit-content; }
 .ow-label.done span { color: var(--good); }
+
+/* ===== Overworld ambient life ===== */
+.ow-world.fancy ~ .ow-clouds { display: none; }
+.ow-bfly {
+  position: absolute; left: 0; top: 0; width: calc(var(--ot) * .42); height: calc(var(--ot) * .32); z-index: 800; pointer-events: none;
+  transform: translate(calc((var(--x) + .35) * var(--ot)), calc((var(--y) + .2) * var(--ot)));
+}
+.ow-bfly svg { width: 100%; height: 100%; overflow: visible; animation: bfly var(--d) ease-in-out var(--dl) infinite; }
+@keyframes bfly {
+  0%, 100% { translate: 0 0; } 25% { translate: calc(var(--fx) * var(--ot)) calc(-.4 * var(--ot)); }
+  50% { translate: calc(var(--fx) * -.6 * var(--ot)) calc(var(--fy) * .5 * var(--ot)); } 75% { translate: calc(var(--ot) * .5) calc(var(--fy) * -.6 * var(--ot)); }
+}
+.ow-bfly .wing { transform-box: view-box; transform-origin: 20px 15px; animation: wing .25s ease-in-out infinite alternate; }
+@keyframes wing { to { transform: scaleX(.25); } }
+.ow-fish {
+  position: absolute; left: 0; top: 0; width: var(--ot); height: var(--ot); z-index: 5; pointer-events: none;
+  transform: translate(calc(var(--x) * var(--ot)), calc(var(--y) * var(--ot)));
+}
+.ow-fish .jump { position: absolute; left: 30%; top: 50%; width: 40%; opacity: 0; animation: fishjump var(--d) ease-in-out var(--dl) infinite; }
+.ow-fish .jump svg { width: 100%; display: block; }
+@keyframes fishjump {
+  0%, 80% { opacity: 0; transform: translate(-40%, 20%) rotate(-50deg); }
+  82% { opacity: 1; } 88% { transform: translate(0, -70%) rotate(0deg); }
+  95% { opacity: 1; transform: translate(50%, 20%) rotate(55deg); } 97%, 100% { opacity: 0; }
+}
+.ow-fish .splash { position: absolute; left: 25%; top: 60%; width: 50%; height: 20%; border: 2px solid #fff; border-radius: 50%; opacity: 0; animation: splash var(--d) ease-out var(--dl) infinite; }
+@keyframes splash { 0%, 94% { opacity: 0; transform: scale(.3); } 96% { opacity: .9; } 100% { opacity: 0; transform: scale(1.5); } }
+.ow-flock {
+  position: absolute; left: 0; top: 0; z-index: 950; pointer-events: none; width: calc(var(--ot) * 1.2);
+  animation: flock var(--d) linear var(--dl) infinite;
+}
+@keyframes flock {
+  from { transform: translate(calc(var(--ot) * -2), calc(var(--y) * var(--ot))); }
+  to { transform: translate(calc(var(--ot) * (var(--cols) + 2)), calc((var(--y) - 2) * var(--ot))); }
+}
+.ow-flock .sky, .ow-flock .shade { position: relative; height: calc(var(--ot) * .6); }
+.ow-flock .shade { top: calc(var(--ot) * 1.2); opacity: .18; filter: brightness(0); }
+.ow-flock .b { position: absolute; width: calc(var(--ot) * .34); left: calc(var(--i) * var(--ot) * .32); }
+.ow-flock .b:nth-child(2) { top: calc(var(--ot) * .25); }
+.ow-flock .b svg { width: 100%; display: block; overflow: visible; }
+.ow-flock .flap { transform-box: fill-box; transform-origin: center; animation: flap .35s ease-in-out infinite alternate; }
+@keyframes flap { to { transform: scaleY(-.6); } }
+.ow-fall { position: absolute; top: -5%; width: 10px; height: 8px; background: var(--c); pointer-events: none; z-index: 4;
+  border-radius: 80% 0 80% 0; animation: fall-down var(--d) linear var(--dl) infinite; opacity: .9; }
+.ow-fall.leaf { width: 12px; height: 9px; }
+.ow-fall.feather { width: 6px; height: 14px; border-radius: 50%; }
+@keyframes fall-down {
+  0% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(var(--sx), 27vh) rotate(120deg); }
+  50% { transform: translate(0, 54vh) rotate(220deg); } 75% { transform: translate(var(--sx), 81vh) rotate(320deg); }
+  100% { transform: translate(0, 110vh) rotate(420deg); }
+}
+.ow-cloudshade { position: absolute; left: 0; width: 260px; height: 120px; pointer-events: none; z-index: 3;
+  background: radial-gradient(ellipse at center, #0a1a2a38, transparent 70%); animation: cloudshade var(--d) linear var(--dl) infinite; }
+@keyframes cloudshade { from { transform: translateX(-300px) scale(var(--s)); } to { transform: translateX(calc(100vw + 300px)) scale(var(--s)); } }
+.ow-puff { animation: puff 3s ease-out infinite; transform-box: fill-box; transform-origin: center; opacity: 0; }
+@keyframes puff { 0% { opacity: .8; transform: translate(0, 0) scale(.5); } 100% { opacity: 0; transform: translate(10px, -36px) scale(1.8); } }
+@media (prefers-reduced-motion: reduce) { .ow-bfly, .ow-fish, .ow-flock, .ow-fall, .ow-cloudshade, .ow-puff { display: none; } }
