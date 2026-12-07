@@ -38,7 +38,7 @@ describe('math questions', () => {
 describe('english questions', () => {
   it('bank has items at every level with 3 distinct wrong answers', () => {
     for (let lv = 1; lv <= 5; lv++) expect(ENGLISH_BANK.some((i) => i[0] === lv)).toBe(true);
-    for (const [, , right, wrong] of ENGLISH_BANK) {
+    for (const [, , , right, wrong] of ENGLISH_BANK) {
       expect(wrong).toHaveLength(3);
       expect(new Set([right, ...wrong]).size).toBe(4);
     }
@@ -47,7 +47,7 @@ describe('english questions', () => {
     const rng = seeded(3);
     for (let i = 0; i < 100; i++) {
       const q = englishQuestion(rng, 1 + (i % 5));
-      const item = ENGLISH_BANK.find((it) => it[1] === q.prompt && it[2] === q.choices[q.answer]);
+      const item = ENGLISH_BANK.find((it) => it[2] === q.prompt && it[3] === q.choices[q.answer]);
       expect(item).toBeDefined();
     }
   });

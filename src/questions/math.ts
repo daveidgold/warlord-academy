@@ -49,6 +49,7 @@ function add(rng: Rng, level: number, max: number): Question {
     {
       subject: 'math',
       level,
+      skill: 'addition',
       prompt: `${a} + ${b} = ?`,
       explain: `${a} + ${b} = ${sum}. Adding puts groups together.`,
       hint: addHint(a, b),
@@ -67,6 +68,7 @@ function sub(rng: Rng, level: number, max: number): Question {
     {
       subject: 'math',
       level,
+      skill: 'subtraction',
       prompt: `${a} − ${b} = ?`,
       explain: `${a} − ${b} = ${diff}. Check it: ${diff} + ${b} = ${a}.`,
       hint: subHint(a, b),
@@ -85,6 +87,7 @@ function mul(rng: Rng, level: number, factors: number[]): Question {
     {
       subject: 'math',
       level,
+      skill: 'multiplication',
       prompt: `${a} × ${b} = ?`,
       explain: `${a} × ${b} means ${b} groups of ${a}, which is ${product}.`,
       hint: skipCountHint(a, b),
@@ -103,6 +106,7 @@ function div(rng: Rng, level: number): Question {
     {
       subject: 'math',
       level,
+      skill: 'division',
       prompt: `${a} ÷ ${b} = ?`,
       explain: `${a} split into ${b} equal groups is ${q} each, because ${b} × ${q} = ${a}.`,
       hint: `Count by ${b}s until you reach ${a}. How many jumps did it take? (${b}, ${b * 2}, ${b * 3}, ...)`,
@@ -123,6 +127,7 @@ function wordProblem(rng: Rng, level: number): Question {
     {
       subject: 'math',
       level,
+      skill: 'word problems',
       prompt: `There are ${groups} camps with ${each} ${who} in each. How many ${who} in all?`,
       explain: `${groups} groups of ${each} is ${groups} × ${each} = ${total}.`,
       hint: `Draw ${groups} circles and put ${each} dots in each one. Then count all the dots.`,

@@ -170,5 +170,5 @@ export function historyQuestion(rng: Rng, wanted: number, country = 'isles'): Qu
   }
   const pool = bank.filter((i) => i[0] === target);
   const [l, prompt, right, wrong, explain] = pool[randInt(rng, 0, pool.length - 1)];
-  return withChoices(rng, { subject: 'english', level: l, prompt, explain }, right, wrong);
+  return withChoices(rng, { subject: 'english', level: l, prompt, explain, skill: 'history' }, right, wrong);
 }

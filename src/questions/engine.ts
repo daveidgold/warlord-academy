@@ -1,5 +1,6 @@
 import { englishQuestion } from './english';
 import { mathQuestion } from './math';
+import { nutritionQuestion, scienceQuestion } from './science';
 import { Question, Rng, Subject } from './types';
 
 export interface SkillTrack {
@@ -32,6 +33,8 @@ export function ensureProgress(p: Partial<Progress>): Progress {
 export function nextQuestion(rng: Rng, progress: Progress, subject?: Subject): Question {
   const s: Subject = subject ?? (rng() < 0.5 ? 'math' : 'english');
   const lv = progress[s].level;
+  if (s === 'science') return scienceQuestion(rng, lv);
+  if (s === 'nutrition') return nutritionQuestion(rng, lv);
   return s === 'math' ? mathQuestion(rng, lv) : englishQuestion(rng, lv);
 }
 
