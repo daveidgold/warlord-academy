@@ -12,6 +12,7 @@ import { h, mount, wait, dialogue } from '../ui';
 import { ask } from './question';
 import { count, ensureGear } from '../gear/gear';
 import { XP, levelFor, unitDefFor, variantOf } from '../growth';
+import { hasSprite, spriteSvg } from '../art/sprites';
 import { HERB_POTION, MP_TONIC, ITEMS } from '../gear/items';
 import { FOCUS_GAIN, POWER_COST, getMp, mpMax, setMp, teamIds } from '../mp';
 import { dist } from '../battle/logic';
@@ -53,7 +54,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const special = (u: Unit) => (u.key && u.key !== 'hero' ? variantOf(save, u.key)?.special : undefined);
 
   // ---------- view ----------
-  const board = h('div', { class: `board${def.theme ? ' theme-' + def.theme : ''}`, style: `--w:${b.w};--h:${b.h}` });
+  const fancy = settings().graphics !== 'simple';
+  const board = h('div', { class: `board${def.theme ? ' theme-' + def.theme : ''}${fancy ? ' tilt' : ''}`, style: `--w:${b.w};--h:${b.h}` });
   const tiles: HTMLElement[][] = [];
   for (let y = 0; y < b.h; y++) {
     tiles.push([]);
@@ -63,15 +65,60 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const cover = ({ isles: '🎋', aurelia: '🏛️', olympos: '🫒' } as Record<string, string>)[def.theme ?? ''] ?? '🌿';
       const tree = def.theme === 'aurelia' || def.theme === 'olympos' ? '🌳' : '🌲';
       const deco = t === 'T' ? tree : t === 'R' ? '🪨' : t === 'f' ? cover : t === '^' ? '⛰️' : '';
-      const tile = h('div', { class: `tile ${cls}`, 'data-x': x, 'data-y': y }, deco);
+      const tile = h('div', { class: `tile ${cls}`, 'data-x': x, 'data-y': y }, deco ? h('span', { class: 'deco' }, deco) : '');
       tiles[y].push(tile);
       board.append(tile);
     }
   }
+  const artFor = (u: Unit) => (fancy && hasSprite(u.def.id)
+    ? spriteSvg(u.def.id, { role: save.heroRole ?? 'squire', grown: !!save.flags?.grownUp }) : '');
+  /** Face left or right. Enemies start facing left. */
+  const face = (u: Unit, dx: number) => {
+    const el = sprites.get(u.uid);
+    if (!el || !dx) return;
+    el.classList.toggle('face-left', dx < 0);
+  };
+  /** In the tilted view a tap can land on the board itself; find the tile under the finger. */
+  const tileFromPoint = (e: Event): HTMLElement | null => {
+    const me = e as MouseEvent;
+    if (!fancy || typeof document.elementsFromPoint !== 'function') return null;
+    return (document.elementsFromPoint(me.clientX, me.clientY).find((n) => n.classList?.contains('tile')) as HTMLElement) ?? null;
+  };
   const sprites = new Map<number, HTMLElement>();
+  /** In the tilted view, units stand in a flat layer above the board, placed over their tile. */
+  const layer = fancy ? h('div', { class: 'units-layer' }) : board;
+  const stage = h('div', { class: `stage${fancy ? ' tilt' : ''}` }, board, ...(fancy ? [layer] : []));
+  const project = (fx: number, fy: number) => {
+    const sr = stage.getBoundingClientRect();
+    const cx = Math.max(0, Math.min(b.w - 1, fx)), cy = Math.max(0, Math.min(b.h - 1, fy));
+    const x0 = Math.floor(cx), y0 = Math.floor(cy), x1 = Math.min(b.w - 1, x0 + 1), y1 = Math.min(b.h - 1, y0 + 1);
+    const c = (x: number, y: number) => {
+      const r = tiles[y][x].getBoundingClientRect();
+      return { x: r.left + r.width / 2 - sr.left, y: r.top + r.height * 0.6 - sr.top, w: r.width, h: r.height };
+    };
+    const tx = cx - x0, ty = cy - y0;
+    const lerp = (p: ReturnType<typeof c>, q: ReturnType<typeof c>, t: number) =>
+      ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, w: p.w + (q.w - p.w) * t, h: p.h + (q.h - p.h) * t });
+    return lerp(lerp(c(x0, y0), c(x1, y0), tx), lerp(c(x0, y1), c(x1, y1), tx), ty);
+  };
+  const tileBase = () => tiles[b.h - 1][0].offsetWidth || 1;
+  const pos = (el: HTMLElement, fx: number, fy: number) => {
+    el.style.setProperty('--x', String(fx));
+    el.style.setProperty('--y', String(fy));
+    if (!fancy) return;
+    const p = project(fx, fy);
+    el.style.setProperty('--px', String(p.x));
+    el.style.setProperty('--py', String(p.y));
+    el.style.setProperty('--ps', String(p.w / tileBase()));
+    el.style.setProperty('--tw', String(p.w));
+    el.style.setProperty('--th', String(p.h));
+    el.style.zIndex = String(10 + Math.round(fy * 10));
+  };
+  if (fancy) addEventListener('resize', () => draw());
   const addSprite = (u: Unit) => {
     const el = h('div', { class: `unit ${u.team}` },
-      h('span', { class: 'emoji' }, u.def.emoji),
+      h('span', { class: 'ushadow' }),
+      artFor(u) ? h('span', { class: 'emoji has-art', html: artFor(u) }) : h('span', { class: 'emoji' }, u.def.emoji),
       h('span', { class: 'hpbar' }, h('span', { class: 'hpfill' })),
       u.team === 'ally' ? h('span', { class: 'mpbar' }, h('span', { class: 'mpfill' })) : '',
       u.team === 'ally' ? h('span', { class: 'lvl' }, `${levelFor(save, allyIds[u.uid])}`) : '');
@@ -81,8 +128,10 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       if (v && v.tier !== 'common') el.classList.add(`tier-${v.tier}`);
     }
     el.style.setProperty('--bob', `${(u.uid % 5) * 0.3}s`);
+    if (u.team === 'enemy') el.classList.add('face-left');
+    el.dataset.pos = `${u.x},${u.y}`;
     sprites.set(u.uid, el);
-    board.append(el);
+    layer.append(el);
   };
   b.units.forEach(addSprite);
 
@@ -98,7 +147,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       u.hp = u.maxHp = u.def.hp;
       u.stunned = false;
       const el = sprites.get(u.uid)!;
-      (el.querySelector('.emoji') as HTMLElement).textContent = u.def.emoji;
+      const em = el.querySelector('.emoji') as HTMLElement;
+      if (artFor(u)) em.innerHTML = artFor(u); else em.textContent = u.def.emoji;
       el.classList.add('phase2');
       for (const sm of ph.summon) {
         if (b.units.some((o) => o.hp > 0 && o.x === sm.x && o.y === sm.y)) continue;
@@ -127,14 +177,21 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         ...['^', 'f', ','].filter((t) => def.map.some((r) => r.includes(t))).map((t) => h('div', { class: 'sub' }, terrainNote(t))))
     : '';
   const panel = h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, def.name), muteBtn), order, tip, info, actions, legend, log);
-  const screen = h('div', { class: 'battle' }, board, panel);
+  const screen = h('div', { class: 'battle' }, stage, panel);
   mount(screen);
 
   const draw = () => {
     for (const u of b.units) {
       const el = sprites.get(u.uid)!;
-      el.style.setProperty('--x', String(u.x));
-      el.style.setProperty('--y', String(u.y));
+      const here = `${u.x},${u.y}`;
+      if (el.dataset.pos !== here) {
+        const [px] = (el.dataset.pos ?? here).split(',').map(Number);
+        face(u, u.x - px);
+        el.dataset.pos = here;
+        el.classList.add('walking');
+        setTimeout(() => el.classList.remove('walking'), 420);
+      }
+      pos(el, u.x, u.y);
       el.classList.toggle('dead', u.hp <= 0);
       el.classList.toggle('stunned', u.stunned);
       (el.querySelector('.hpfill') as HTMLElement).style.width = `${(100 * u.hp) / u.maxHp}%`;
@@ -155,9 +212,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const BURST: Record<Effect, string> = { none: '💥', stun: '💫', area: '🐾', heal: '💚', pierce: '🌀' };
   const burst = (u: Unit, effect: Effect, powered: boolean) => {
     const el = h('span', { class: `burst${powered ? ' powered' : ''}` }, powered ? BURST[effect] : '💥');
-    el.style.setProperty('--x', String(u.x));
-    el.style.setProperty('--y', String(u.y));
-    board.append(el);
+    layer.append(el);
+    pos(el, u.x, u.y);
     setTimeout(() => el.remove(), 700);
     if (powered && !reducedMotion()) {
       board.classList.add('shake', 'flash');
@@ -197,7 +253,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const els = cells.map((c) => tiles[c.y][c.x]);
       els.forEach((e) => e.classList.add(cls));
       const handler = (e: Event) => {
-        const tile = (e.target as HTMLElement).closest('.tile, .unit') as HTMLElement | null;
+        const tile = ((e.target as HTMLElement).closest('.tile, .unit') ?? tileFromPoint(e)) as HTMLElement | null;
         if (!tile) return;
         let x: number, y: number;
         if (tile.classList.contains('unit')) {
@@ -233,16 +289,16 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     const el = sprites.get(u.uid)!;
     if (dist(u, target) > 1) {
       const shot = h('span', { class: 'projectile' }, u.def.flying ? '🪶' : '➹');
-      shot.style.setProperty('--x', String(u.x));
-      shot.style.setProperty('--y', String(u.y));
-      shot.style.setProperty('--rot', `${Math.atan2(target.y - u.y, target.x - u.x)}rad`);
-      board.append(shot);
+      layer.append(shot);
+      pos(shot, u.x, u.y);
+      const a = project(u.x, u.y), z = project(target.x, target.y);
+      shot.style.setProperty('--rot', `${fancy ? Math.atan2(z.y - a.y, z.x - a.x) : Math.atan2(target.y - u.y, target.x - u.x)}rad`);
       void shot.offsetWidth;
-      shot.style.setProperty('--x', String(target.x));
-      shot.style.setProperty('--y', String(target.y));
+      pos(shot, target.x, target.y);
       await wait(260);
       shot.remove();
     } else {
+      face(u, target.x - u.x);
       el.style.setProperty('--lx', String(Math.sign(target.x - u.x) * 0.35));
       el.style.setProperty('--ly', String(Math.sign(target.y - u.y) * 0.35));
       el.classList.add('lunge');
@@ -288,8 +344,10 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   let busyPicking = false;
   board.addEventListener('click', (e) => {
     const el = (e.target as HTMLElement).closest('.unit') as HTMLElement | null;
-    if (!el) return;
-    const u = b.units.find((v) => sprites.get(v.uid) === el && v.hp > 0);
+    const tileEl = ((e.target as HTMLElement).closest('.tile') ?? tileFromPoint(e)) as HTMLElement | null;
+    const u = el
+      ? b.units.find((v) => sprites.get(v.uid) === el && v.hp > 0)
+      : tileEl ? b.units.find((v) => v.hp > 0 && v.x === Number(tileEl.dataset.x) && v.y === Number(tileEl.dataset.y)) : undefined;
     if (!u || u.team !== 'enemy') return;
     if (busyPicking && tiles[u.y][u.x].classList.contains('target')) return;
     tiles.flat().forEach((t) => t.classList.remove('danger'));

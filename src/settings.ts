@@ -7,10 +7,11 @@ export interface Settings {
   voiceName: string;
   /** How clever enemies are. */
   aiLevel: 'smart' | 'easy';
+  graphics: 'fancy' | 'simple';
 }
 
 const KEY = 'warlord-academy-settings';
-const defaults: Settings = { sound: true, autoRead: false, voiceDialogue: true, voiceName: '', aiLevel: 'smart' };
+const defaults: Settings = { sound: true, autoRead: false, voiceDialogue: true, voiceName: '', aiLevel: 'smart', graphics: 'fancy' };
 
 let current: Settings = (() => {
   try {

@@ -15,6 +15,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   for (const [k, v] of Object.entries(attrs)) {
     if (typeof v === 'function') el.addEventListener(k.replace(/^on/, ''), v);
     else if (v === false) continue;
+    else if (k === 'html') el.innerHTML = String(v); // only for SVG we generate in code
     else if (v === true) el.setAttribute(k, '');
     else el.setAttribute(k, String(v));
   }

@@ -242,7 +242,12 @@ function settingsCard(rerender: () => void): HTMLElement {
     h('p', { class: 'sub' }, smart ? 'Smart: enemies gang up on weak heroes, use hills and bamboo, and run when hurt.' : 'Easy: enemies just walk up and attack.'),
     h('div', { class: 'row' },
       h('button', { class: smart ? 'primary' : '', onclick: () => { setSetting('aiLevel', 'smart'); rerender(); } }, 'Smart'),
-      h('button', { class: !smart ? 'primary' : '', onclick: () => { setSetting('aiLevel', 'easy'); rerender(); } }, 'Easy')));
+      h('button', { class: !smart ? 'primary' : '', onclick: () => { setSetting('aiLevel', 'easy'); rerender(); } }, 'Easy')),
+    h('h3', {}, '🎨 Battle graphics'),
+    h('p', { class: 'sub' }, settings().graphics === 'simple' ? 'Simple: flat board, best for older devices.' : '3D: tilted battlefield with animated cartoon animals.'),
+    h('div', { class: 'row' },
+      h('button', { class: settings().graphics !== 'simple' ? 'primary' : '', onclick: () => { setSetting('graphics', 'fancy'); rerender(); } }, '3D'),
+      h('button', { class: settings().graphics === 'simple' ? 'primary' : '', onclick: () => { setSetting('graphics', 'simple'); rerender(); } }, 'Simple')));
 }
 
 function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
