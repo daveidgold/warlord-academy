@@ -158,8 +158,94 @@ export function outcome(b: Battle): 'win' | 'lose' | null {
   return null;
 }
 
+export type AiLevel = 'easy' | 'smart';
+
+/** Enemy AI. 'easy': attack the weakest reachable foe. 'smart': score every tile (see planSmart). */
+export function planEnemyTurn(
+  b: Battle,
+  u: Unit,
+  level: AiLevel = 'smart',
+): { move: { x: number; y: number }; target?: Unit } {
+  return level === 'easy' ? planEasy(b, u) : planSmart(b, u);
+}
+
+/** How many living foes of `u` could hit each tile next turn (indexed y * w + x). */
+function dangerMap(b: Battle, u: Unit): number[] {
+  const map = new Array<number>(b.w * b.h).fill(0);
+  for (const f of alive(b)) {
+    if (f.team === u.team) continue;
+    const hit = new Set<number>();
+    for (const t of reachable(b, f)) {
+      const r = effRange(b, f, t);
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const x = t.x + dx, y = t.y + dy;
+          if (Math.abs(dx) + Math.abs(dy) > r || x < 0 || y < 0 || x >= b.w || y >= b.h) continue;
+          hit.add(y * b.w + x);
+        }
+      }
+    }
+    for (const i of hit) map[i]++;
+  }
+  return map;
+}
+
+/**
+ * Smart AI. Attack tiles score 100 + damage (capped at the foe's hp) + 60 for a KO
+ * + healer / already-hurt bonuses, plus cover/hill and ranged-spacing bonuses, minus
+ * 4 per foe that could hit the tile next turn. A badly hurt unit with no KO available
+ * retreats to the least dangerous tile. With nothing to attack it closes in on the nearest foe.
+ * Fully deterministic (ties keep the first tile found).
+ */
+function planSmart(b: Battle, u: Unit): { move: { x: number; y: number }; target?: Unit } {
+  const foes = alive(b).filter((t) => t.team !== u.team);
+  const tiles = reachable(b, u);
+  if (!foes.length) return { move: { x: u.x, y: u.y } };
+  const danger = dangerMap(b, u);
+  const dangerAt = (t: { x: number; y: number }) => danger[t.y * b.w + t.x] ?? 0;
+  const terrainAt = (t: { x: number; y: number }) => {
+    const c = tileAt(b, t.x, t.y);
+    return c === 'f' || c === '^' ? 6 : 0;
+  };
+
+  // Best attack per tile.
+  const attacks = tiles.map((tile) => {
+    const at: Unit = { ...u, x: tile.x, y: tile.y };
+    const range = effRange(b, u, tile);
+    let target: Unit | undefined;
+    let tScore = -Infinity;
+    let ko = false;
+    for (const f of foes) {
+      if (dist(tile, f) > range) continue;
+      const dmg = damage(at, f, 1, b);
+      const score =
+        100 + 3 * Math.min(dmg, f.hp) + (dmg >= f.hp ? 60 : 0) +
+        (f.def.power.effect === 'heal' ? 15 : 0) + 10 * (1 - f.hp / f.maxHp);
+      if (score > tScore) { tScore = score; target = f; ko = dmg >= f.hp; }
+    }
+    return { tile, target, tScore, ko };
+  });
+
+  const retreat = u.hp <= 0.3 * u.maxHp && !attacks.some((a) => a.target && a.ko);
+  let best: { move: { x: number; y: number }; target?: Unit; score: number } | null = null;
+  for (const { tile, target, tScore } of attacks) {
+    const near = Math.min(...foes.map((f) => dist(tile, f)));
+    let score: number;
+    if (retreat) {
+      score = -20 * dangerAt(tile) + near + terrainAt(tile) / 100;
+    } else if (target) {
+      score = tScore + terrainAt(tile) - 4 * dangerAt(tile);
+      if (u.def.range > 1 && dist(tile, target) >= 2) score += 4;
+    } else {
+      score = -near + (terrainAt(tile) - 4 * dangerAt(tile)) / 100;
+    }
+    if (!best || score > best.score) best = { move: tile, target, score };
+  }
+  return best ? { move: best.move, target: best.target } : { move: { x: u.x, y: u.y } };
+}
+
 /** Simple enemy AI: get in range of the weakest reachable foe and attack it. */
-export function planEnemyTurn(b: Battle, u: Unit): { move: { x: number; y: number }; target?: Unit } {
+function planEasy(b: Battle, u: Unit): { move: { x: number; y: number }; target?: Unit } {
   const foes = alive(b).filter((t) => t.team !== u.team);
   const tiles = reachable(b, u);
   let best: { move: { x: number; y: number }; target?: Unit; score: number } | null = null;
