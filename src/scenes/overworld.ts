@@ -1,27 +1,26 @@
 import { ANIMALS } from '../data/units';
-import { IRONHOLD } from '../data/world';
-import {
-  MERCHANT_LINES, OVERWORLD, PIP_FACTS, POIS, Poi, START, findPath, poiAt, walkable,
-} from '../data/overworld';
+import { OVERWORLDS, OverworldDef, Poi, findPath as findPathIn, poiAt as poiAtIn, walkable as walkableIn } from '../data/overworld';
+import { allPlaces, landOf } from '../data/countries';
 import { ITEMS } from '../gear/items';
 import { ensureGear } from '../gear/gear';
 import { STUDY_GAIN, addTeamMp, getMp, mpMax, teamFull, teamIds } from '../mp';
 import { nextQuestion, recordAnswer } from '../questions/engine';
+import { historyQuestion } from '../questions/history';
 import { reducedMotion } from '../settings';
 import { sfx } from '../sfx';
 import { Save, store } from '../state';
 import { dialogue, h, modal, mount, setHeroName, wait } from '../ui';
 import { gearScreen } from './gear';
+import { travelScreen } from './travel';
 import { ask } from './question';
 import { hud, isOpen, nextHint, visit, worldMapReturn } from './screens';
 
 // Stable pseudo-random per tile, for natural-looking variety.
 const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
 
-const TREES = ['🌲', '🌳', '🌲', '🌲'];
-const FLOWERS = ['🌼', '🌷', '🌸', '🌻'];
-
-function tileView(x: number, y: number): HTMLElement {
+function tileView(def: OverworldDef, x: number, y: number): HTMLElement {
+  const OVERWORLD = def.map;
+  const th = def.theme;
   const c = OVERWORLD[y][x];
   const n = hash(x, y);
   const near = (ch: string) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => OVERWORLD[y + dy]?.[x + dx] === ch);
@@ -30,10 +29,11 @@ function tileView(x: number, y: number): HTMLElement {
   if (c === '=' ) cls = 'ow-path';
   else if (c === '~') cls = 'ow-water';
   else if (c === '#') cls = 'ow-bridge';
-  else if (c === 'T') { cls = 'ow-forest'; deco = TREES[n % TREES.length]; }
-  else if (c === 'M') { cls = 'ow-mountain'; deco = n % 3 ? '⛰️' : '🏔️'; }
-  else if (c === 'h') { cls = 'ow-grass'; deco = n % 2 ? '🏠' : '🏡'; }
-  else if (c === ',') deco = FLOWERS[n % FLOWERS.length];
+  else if (c === 'T') { cls = 'ow-forest'; deco = th.trees[n % th.trees.length]; }
+  else if (c === 'f') { cls = 'ow-forest blossom'; deco = th.blossoms[n % th.blossoms.length]; }
+  else if (c === 'M') { cls = 'ow-mountain'; deco = th.mountains[n % th.mountains.length]; }
+  else if (c === 'h') { cls = 'ow-grass'; deco = th.houses[n % th.houses.length]; }
+  else if (c === ',') deco = th.flowers[n % th.flowers.length];
   const el = h('div', { class: `ow-tile ${cls} v${n % 4}` }, deco ? h('span', { class: `ow-deco${c === ',' ? ' small' : ''}` }, deco) : '');
   if (c === '~' || c === '#') {
     const [r, l, d, u] = near('~').map((w, i) => w || OVERWORLD[y + [0, 0, 1, -1][i]]?.[x + [1, -1, 0, 0][i]] === '#');
@@ -46,24 +46,35 @@ function tileView(x: number, y: number): HTMLElement {
 }
 
 const POI_ICON: Record<Poi['kind'], string> = {
-  academy: '🏫', elder: '👵', merchant: '🛒', friend: '🐿️', chest: '🧰', stone: '🗿', battle: '⚔️',
+  academy: '🏫', elder: '👵', merchant: '🛒', friend: '🐿️', chest: '🧰', stone: '🗿', battle: '⚔️', dock: '⛵',
 };
 
 function poiIcon(s: Save, p: Poi): string {
-  if (p.id === 'keep') return '🏰';
   if (p.id === 'thornwood') return s.cleared.includes('thornwood') ? '🏕️' : '🐺';
-  return POI_ICON[p.kind];
+  if (p.kind === 'stone' && p.name === 'Scroll Stone') return '📜';
+  return p.icon ?? POI_ICON[p.kind];
 }
+
+const placeById = (id?: string) => (id ? allPlaces().find((q) => q.id === id) : undefined);
 
 export function overworld(s: Save): void {
   ensureGear(s);
   setHeroName(s.name);
-  const pos = { ...(s.pos ?? START) };
+  const def = OVERWORLDS[s.country ?? 'ironhold'] ?? OVERWORLDS.ironhold;
+  const OVERWORLD = def.map;
+  const POIS = def.pois;
+  const land = landOf(def.country);
+  const walkable = (x: number, y: number) => walkableIn(def, x, y);
+  const poiAt = (x: number, y: number) => poiAtIn(def, x, y);
+  const findPath = (a: { x: number; y: number }, b: { x: number; y: number }) => findPathIn(def, a, b);
+  // Older saves kept one position for Ironhold only.
+  if (s.pos && !s.posBy) s.posBy = { ironhold: s.pos };
+  const pos = { ...(s.posBy?.[def.country] ?? def.start) };
   const W = OVERWORLD[0].length, H = OVERWORLD.length;
 
   const world = h('div', { class: 'ow-world', style: `--cols:${W};--rows:${H}` });
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const t = tileView(x, y);
+    const t = tileView(def, x, y);
     t.dataset.x = String(x);
     t.dataset.y = String(y);
     world.append(t);
@@ -73,7 +84,7 @@ export function overworld(s: Save): void {
     el.style.setProperty('--y', String(y));
   };
   for (const p of POIS) {
-    const wp = p.place ? IRONHOLD.places.find((q) => q.id === p.place) : undefined;
+    const wp = placeById(p.place);
     const locked = wp ? !isOpen(s, wp) : false;
     const done = (p.kind === 'battle' && s.cleared.includes(p.place!)) || (p.kind === 'chest' && !!s.opened?.includes(p.id));
     const el = h('div', { class: `ow-poi k-${p.kind}${locked ? ' locked' : ''}${done ? ' done' : ''}${p.kind === 'battle' && !locked && !done ? ' danger' : ''}` },
@@ -98,9 +109,9 @@ export function overworld(s: Save): void {
       `${getMp(s, id)}`);
   }));
 
-  mount(h('div', { class: 'scene ow-scene' },
+  mount(h('div', { class: `scene ow-scene ${def.theme.cls}` },
     hud(s),
-    h('div', { class: 'ow-head' }, h('h2', {}, 'Ironhold'), mpRow),
+    h('div', { class: 'ow-head' }, h('h2', {}, `${land.emoji} ${land.name}`), mpRow),
     viewport,
     toast,
     h('p', { class: 'hint' }, `${nextHint(s)} · Walk with arrow keys or tap a spot.`),
@@ -143,7 +154,7 @@ export function overworld(s: Save): void {
     alive = false;
     window.removeEventListener('resize', onResize);
     document.removeEventListener('keydown', onKey);
-    s.pos = { ...pos };
+    s.posBy = { ...s.posBy, [def.country]: { ...pos } };
     store(s);
   };
 
@@ -193,7 +204,7 @@ export function overworld(s: Save): void {
       partnerPos = trail[trail.length - 1] ?? beside ?? partnerPos;
       if (partnerPos.x === pos.x && partnerPos.y === pos.y) partnerPos = beside ?? partnerPos;
     }
-    s.pos = { ...pos };
+    s.posBy = { ...s.posBy, [def.country]: { ...pos } };
     store(s);
     drawActors();
   };
@@ -201,7 +212,7 @@ export function overworld(s: Save): void {
   async function interact(p: Poi) {
     busy = true;
     const scene = viewport.parentElement as HTMLElement;
-    const wp = p.place ? IRONHOLD.places.find((q) => q.id === p.place) : undefined;
+    const wp = placeById(p.place);
     if (wp && !isOpen(s, wp)) {
       await dialogue([{ who: 'Signpost', text: `${p.name} is locked. ${nextHint(s)}` }], scene);
       backOff();
@@ -221,21 +232,24 @@ export function overworld(s: Save): void {
       }
       case 'merchant': {
         backOff();
-        await dialogue(MERCHANT_LINES, scene);
+        await dialogue(def.merchant, scene);
         leave();
         return gearScreen(s, () => worldMapReturn(s));
       }
       case 'friend':
         backOff();
-        await dialogue(PIP_FACTS[Math.floor(Math.random() * PIP_FACTS.length)], scene);
+        await dialogue(def.friend[Math.floor(Math.random() * def.friend.length)], scene);
         break;
+      case 'dock':
+        backOff(); leave();
+        return travelScreen(s);
       case 'chest':
         backOff();
         await openChest(p);
         break;
       case 'stone':
         backOff();
-        await studyStone();
+        await studyStone(p.name === 'Scroll Stone');
         break;
     }
     busy = false;
@@ -274,7 +288,7 @@ export function overworld(s: Save): void {
     overworldRefresh();
   }
 
-  async function studyStone() {
+  async function studyStone(scroll = false) {
     const scene = viewport.parentElement as HTMLElement;
     if (teamFull(s)) {
       await dialogue([{ who: 'Study Stone', text: 'Your team is full of MP. Come back after a battle!' }], scene);
@@ -283,7 +297,7 @@ export function overworld(s: Save): void {
     await dialogue([{ who: 'Study Stone', text: `Answer my questions. Each right answer gives your whole team ${STUDY_GAIN} MP.` }], scene);
     let right = 0;
     for (let i = 0; i < 3 && !teamFull(s); i++) {
-      const q = nextQuestion(Math.random, s.progress);
+      const q = scroll ? historyQuestion(Math.random, s.progress.english.level) : nextQuestion(Math.random, s.progress);
       const a = await ask(q, `Study Stone (${i + 1} of 3)`);
       s.progress[q.subject] = recordAnswer(s.progress[q.subject], a.right);
       if (a.right) { right++; addTeamMp(s, STUDY_GAIN); }

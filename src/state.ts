@@ -17,7 +17,9 @@ export interface Save {
   factsSeen: string[]; // species names
   flags?: Record<string, boolean>;
   mp?: Record<string, number>; // current MP by unit id ('hero' or animal id)
-  pos?: { x: number; y: number }; // player position on the overworld
+  pos?: { x: number; y: number }; // legacy: Ironhold position
+  posBy?: Record<string, { x: number; y: number }>; // overworld position per land
+  country?: string; // land the player is in
   opened?: string[]; // chests already opened // one-time things like tutorialDone
   inventory?: Record<string, number>; // gear item id -> count in the bag
   equipment?: Record<string, { weapon?: string; armor?: string; charm?: string }>; // by unit id ('hero' or animal id)

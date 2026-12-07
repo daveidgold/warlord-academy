@@ -390,3 +390,35 @@ button.focus { background: #1f5a6e; border-color: #4fb6d6; }
 @keyframes loot-in { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
 .ow-poi.k-chest.done .ow-poi-icon { filter: grayscale(.7) brightness(.8); animation: none; }
 .no-anim { transition: none !important; }
+
+/* ===== v0.4: terrain, Hidden Isles look, travel ===== */
+.tile.hill { background: radial-gradient(ellipse at 50% 70%, #a8b86a 0 45%, #86984f 70%); }
+.tile.hill { font-size: calc(var(--tile) * .42); }
+.tile.cover { background: #5b8a3c; font-size: calc(var(--tile) * .5); }
+.tile.shallow { background: linear-gradient(135deg, #79b8d9, #5fa2c8); }
+.board.theme-isles .tile.grass { background: #7fae5a; }
+.board.theme-isles .tile.grass:nth-child(odd) { background: #79a855; }
+.board.theme-isles .tile.tree { background: #4c7f3a; }
+.terrain-note { font-size: .9rem; color: #ffe08a; }
+.legend summary { cursor: pointer; color: var(--muted); }
+.theme-isles .ow-grass { background-color: #78b257; }
+.theme-isles .ow-grass.v1 { background-color: #73ad52; }
+.theme-isles .ow-grass.v2 { background-color: #7eb85d; }
+.theme-isles .ow-viewport { background: #2f73b5; }
+.ow-forest.blossom { background: radial-gradient(circle at 50% 80%, #3e6b2f 0 45%, transparent 46%), #6a9a4c; }
+.isles-bg { background: radial-gradient(circle at 50% 0%, #5a3550, transparent 70%); min-height: 90vh; }
+.travel-map {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; border: 4px solid #8a6d3b;
+  background: radial-gradient(circle at 22% 34%, #6f9a4e 0 14%, transparent 15%), radial-gradient(circle at 80% 30%, #7fae5a 0 6%, transparent 7%),
+    radial-gradient(circle at 86% 40%, #7fae5a 0 4%, transparent 5%), radial-gradient(circle at 74% 22%, #7fae5a 0 3.5%, transparent 4%),
+    radial-gradient(ellipse 14% 10% at 40% 74%, #c9b26a 0 90%, transparent 100%), radial-gradient(ellipse 12% 9% at 66% 78%, #d6c27a 0 90%, transparent 100%),
+    linear-gradient(160deg, #3f8fd0, #2a62a0);
+}
+.travel-sea { position: absolute; inset: 0; background: repeating-radial-gradient(circle at 50% 50%, #ffffff0d 0 2px, transparent 2px 22px); animation: water 6s ease-in-out infinite; }
+.land { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; background: #0f1320cc; padding: 8px 12px; border-radius: 14px; max-width: 34%; }
+.land.here { border-color: var(--gold); }
+.land-emoji { font-size: 2rem; }
+.land-name { font-weight: 800; }
+.land-blurb { font-size: .75rem; color: var(--muted); text-align: center; }
+.ship { position: absolute; transform: translate(-50%, -130%); font-size: 2.2rem; transition: left 1.2s ease-in-out, top 1.2s ease-in-out; filter: drop-shadow(0 4px 2px #0006); pointer-events: none; }
+@media (max-width: 600px) { .travel-map { aspect-ratio: 3 / 4; } .land { max-width: 46%; padding: 6px 8px; } }

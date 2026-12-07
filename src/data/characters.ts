@@ -24,3 +24,12 @@ CHARACTERS['Pip the Red Squirrel'] = { portrait: '🐿️', color: '#ff9b5e', ti
 CHARACTERS['Tobin the Trader'] = { portrait: '🧔', color: '#e8c36a', title: 'Merchant', voice: { pitch: 0.95, rate: 0.95, tone: 'low' } };
 CHARACTERS['Study Stone'] = { portrait: '🗿', color: '#6fb6ff', title: 'Ancient stone', voice: { pitch: 0.7, rate: 0.8, tone: 'low' } };
 CHARACTERS['Signpost'] = { portrait: '🪧', color: '#d2b48c', title: '', voice: { pitch: 1, rate: 0.9, tone: 'soft' } };
+
+CHARACTERS['Captain Suzu'] = { portrait: '🧑‍✈️', color: '#7fd3ff', title: 'Ship captain', voice: { pitch: 1.05, rate: 0.95, tone: 'soft' } };
+CHARACTERS['Headwoman Aiko'] = { portrait: '👵', color: '#ff9ec7', title: 'Leader of Shiomi Harbor', voice: { pitch: 1.0, rate: 0.85, tone: 'soft' } };
+CHARACTERS['Ume the Mandarin Duck'] = { portrait: '🦆', color: '#ffb347', title: 'Pond friend', voice: { pitch: 1.4, rate: 1.0, tone: 'bright' } };
+CHARACTERS['Tanuki Trickster'] = { portrait: '🦝', color: '#ef7b7b', title: "Kurokiba's soldier", voice: { pitch: 0.8, rate: 1.05, tone: 'low' } };
+CHARACTERS['General Kurokiba'] = { portrait: '🐻', color: '#ff5252', title: "Vexmar's general", voice: { pitch: 0.4, rate: 0.8, tone: 'low' } };
+CHARACTERS['Momo'] = { portrait: '🐒', color: '#ff8a65', title: 'Japanese Macaque', voice: { pitch: 1.4, rate: 1.05, tone: 'bright' } };
+CHARACTERS['Hana'] = { portrait: '🦌', color: '#c8a26a', title: 'Sika Deer', voice: { pitch: 1.2, rate: 0.9, tone: 'soft' } };
+CHARACTERS['Shrine Keeper'] = { portrait: '⛩️', color: '#ff6b6b', title: 'Mountain shrine', voice: { pitch: 0.9, rate: 0.85, tone: 'soft' } };

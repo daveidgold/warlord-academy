@@ -8,6 +8,7 @@ import { canSpeak, englishVoices, speak } from '../speech';
 import { runBattle } from './battle';
 import { gearScreen } from './gear';
 import { overworld } from './overworld';
+import { LANDS, landOf } from '../data/countries';
 
 export function titleScreen(): void {
   const existing = load();
@@ -61,10 +62,11 @@ export function worldMap(s: Save): void {
 export const worldMapReturn = worldMap;
 
 export function nextHint(s: Save): string {
-  if (!s.cleared.includes('village')) return 'Visit Millbrook Village to hear what\'s happening.';
-  if (!s.cleared.includes('thornwood')) return 'Raiders hold Thornwood Pass. Go free it!';
-  if (!s.cleared.includes('keep')) return 'Storm the gates of Ironhold Keep!';
-  return 'Ironhold is free! The Hidden Isles are coming in the next update...';
+  const land = landOf(s.country);
+  const next = land.country?.places.find((p) => p.hint && !s.cleared.includes(p.id));
+  if (next) return next.hint!;
+  if (land.id === 'ironhold') return 'Ironhold is free! Sail east from the river dock ⛵ to the Hidden Isles.';
+  return `${land.name} is free! More lands are coming soon.`;
 }
 
 export function hud(s: Save): HTMLElement {
@@ -85,11 +87,11 @@ export function hud(s: Save): HTMLElement {
 }
 
 export async function visit(s: Save, p: Place): Promise<void> {
-  if (p.kind === 'home') return academy(s);
+  if (p.kind === 'home') return academy(s, p.name, p.icon);
   if (p.kind === 'town') {
     const screen = h('div', { class: 'scene village-bg' }, h('h2', {}, p.name));
     mount(screen);
-    await dialogue(VILLAGE_TALK, screen);
+    await dialogue(p.talk ?? VILLAGE_TALK, screen);
     if (!s.cleared.includes(p.id)) s.cleared.push(p.id);
     store(s);
     return worldMap(s);
@@ -126,7 +128,7 @@ export async function visit(s: Save, p: Place): Promise<void> {
         h('div', { class: 'big-emoji' }, recruit.emoji),
         h('div', {}, `${recruit.name} the ${recruit.species} joined your team!`),
         h('div', { class: 'fact' }, `📜 Field Notes: ${recruit.facts![0]}`)) : null,
-      h('p', { class: 'hint' }, 'Supplies will be used for crafting potions and upgrades soon!'),
+      h('p', { class: 'hint' }, 'Spend supplies at the 🎒 Gear & Crafting bench or the market stall.'),
       h('button', { class: 'primary big', onclick: () => worldMap(s) }, 'Back to map ▸'),
     ));
   } else {
@@ -135,12 +137,12 @@ export async function visit(s: Save, p: Place): Promise<void> {
   }
 }
 
-function academy(s: Save): void {
+function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
   const m = s.progress.math, e = s.progress.english;
   const pct = (t: { correct: number; answered: number }) => t.answered ? Math.round((100 * t.correct) / t.answered) + '%' : '–';
   mount(h('div', { class: 'scene academy-bg' },
     hud(s),
-    h('h2', {}, '🏫 Free Peoples Academy'),
+    h('h2', {}, `${icon} ${title}`),
     h('div', { class: 'grid2' },
       h('div', { class: 'card' },
         h('h3', {}, 'Your team'),
@@ -158,10 +160,13 @@ function academy(s: Save): void {
     h('div', { class: 'card' },
       h('h3', {}, '📜 Field Notes: real animal facts'),
       ...s.party.flatMap((id) => ANIMALS[id].facts!.map((f) => h('div', { class: 'fact' }, `${ANIMALS[id].emoji} ${f}`)))),
+    ...LANDS.filter((l) => l.notes && s.flags?.[`visited-${l.id}`]).map((l) => h('div', { class: 'card' },
+      h('h3', {}, l.notes!.title),
+      ...l.notes!.items.map((f) => h('div', { class: 'fact' }, `📜 ${f}`)))),
     voicePicker(),
     h('div', { class: 'row' },
       h('button', { class: 'primary', onclick: () => worldMap(s) }, '◂ Back to map'),
-      h('button', { onclick: () => gearScreen(s, () => academy(s)) }, '🎒 Gear & Crafting'),
+      h('button', { onclick: () => gearScreen(s, () => academy(s, title, icon)) }, '🎒 Gear & Crafting'),
       h('button', { class: 'danger small', onclick: () => {
         if (confirmReset()) { wipe(); titleScreen(); }
       } }, 'Start over')),

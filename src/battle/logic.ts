@@ -31,6 +31,28 @@ export const alive = (b: Battle) => b.units.filter((u) => u.hp > 0);
 export const unitAt = (b: Battle, x: number, y: number) =>
   b.units.find((u) => u.hp > 0 && u.x === x && u.y === y);
 
+// ----- Terrain -----
+// ^ hill: +2 attack on lower foes, ranged units reach 1 further
+// f bamboo/thicket: +2 defense for whoever stands in it
+// , shallow water: costs 2 movement to enter
+export const tileAt = (b: Battle, x: number, y: number) => b.map[y]?.[x] ?? 'X';
+export const HILL_ATK = 2;
+export const COVER_DEF = 2;
+
+export const moveCost = (b: Battle, x: number, y: number, flying = false) =>
+  !flying && tileAt(b, x, y) === ',' ? 2 : 1;
+
+/** Attack range from a position, including the hill bonus for ranged units. */
+export const effRange = (b: Battle, u: Unit, pos: { x: number; y: number }) =>
+  u.def.range + (u.def.range > 1 && tileAt(b, pos.x, pos.y) === '^' ? 1 : 0);
+
+export function terrainNote(t: string): string {
+  if (t === '^') return '⛰️ Hill: +2 attack on lower enemies, archers reach 1 further';
+  if (t === 'f') return '🎋 Cover: +2 defense here';
+  if (t === ',') return '💧 Shallow water: costs 2 moves';
+  return '';
+}
+
 export function isBlocked(b: Battle, x: number, y: number, flying = false): boolean {
   if (x < 0 || y < 0 || x >= b.w || y >= b.h) return true;
   const t = b.map[y][x];
@@ -41,30 +63,42 @@ export function isBlocked(b: Battle, x: number, y: number, flying = false): bool
 /** Tiles a unit can move to this turn (BFS; allies can be passed, enemies cannot). */
 export function reachable(b: Battle, u: Unit): { x: number; y: number }[] {
   const flying = !!u.def.flying;
-  const seen = new Map<string, number>([[`${u.x},${u.y}`, 0]]);
+  const best = new Map<string, number>([[`${u.x},${u.y}`, 0]]);
   const queue: [number, number, number][] = [[u.x, u.y, 0]];
-  const out: { x: number; y: number }[] = [{ x: u.x, y: u.y }];
   while (queue.length) {
+    queue.sort((a, c) => a[2] - c[2]);
     const [x, y, d] = queue.shift()!;
-    if (d === u.def.move) continue;
+    if (d > (best.get(`${x},${y}`) ?? Infinity)) continue;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = x + dx, ny = y + dy, key = `${nx},${ny}`;
-      if (seen.has(key) || isBlocked(b, nx, ny, flying)) continue;
+      if (isBlocked(b, nx, ny, flying)) continue;
       const other = unitAt(b, nx, ny);
       if (other && other.team !== u.team) continue;
-      seen.set(key, d + 1);
-      queue.push([nx, ny, d + 1]);
-      if (!other) out.push({ x: nx, y: ny });
+      const nd = d + moveCost(b, nx, ny, flying);
+      if (nd > u.def.move || nd >= (best.get(key) ?? Infinity)) continue;
+      best.set(key, nd);
+      queue.push([nx, ny, nd]);
     }
+  }
+  const out: { x: number; y: number }[] = [];
+  for (const key of best.keys()) {
+    const [x, y] = key.split(',').map(Number);
+    if ((x === u.x && y === u.y) || !unitAt(b, x, y)) out.push({ x, y });
   }
   return out;
 }
 
 export const targetsFrom = (b: Battle, u: Unit, pos: { x: number; y: number }) =>
-  alive(b).filter((t) => t.team !== u.team && dist(pos, t) <= u.def.range);
+  alive(b).filter((t) => t.team !== u.team && dist(pos, t) <= effRange(b, u, pos));
 
-export function damage(attacker: Unit, defender: Unit, mult: number): number {
-  const base = attacker.def.atk - Math.floor(defender.def.def / 2);
+export function damage(attacker: Unit, defender: Unit, mult: number, b?: Battle, pierce = false): number {
+  let atk = attacker.def.atk;
+  let def = pierce ? 0 : defender.def.def;
+  if (b) {
+    if (tileAt(b, attacker.x, attacker.y) === '^' && tileAt(b, defender.x, defender.y) !== '^') atk += HILL_ATK;
+    if (!pierce && tileAt(b, defender.x, defender.y) === 'f') def += COVER_DEF;
+  }
+  const base = atk - Math.floor(def / 2);
   return Math.max(1, Math.round(Math.max(1, base) * mult));
 }
 
@@ -88,7 +122,7 @@ export function resolveAttack(
   const mult = !opts.power ? 1 : opts.correct ? (opts.hinted ? 1.5 : 2) : 0.75;
   const results: HitResult[] = [];
   const hit = (t: Unit, m: number) => {
-    const amount = Math.min(t.hp, damage(attacker, t, m));
+    const amount = Math.min(t.hp, damage(attacker, t, m, b, effect === 'pierce' && t === target));
     t.hp -= amount;
     results.push({ target: t, amount, kind: 'damage' });
   };
@@ -130,7 +164,7 @@ export function planEnemyTurn(b: Battle, u: Unit): { move: { x: number; y: numbe
   const tiles = reachable(b, u);
   let best: { move: { x: number; y: number }; target?: Unit; score: number } | null = null;
   for (const tile of tiles) {
-    const inRange = foes.filter((f) => dist(tile, f) <= u.def.range);
+    const inRange = foes.filter((f) => dist(tile, f) <= effRange(b, u, tile));
     if (inRange.length) {
       const target = inRange.reduce((a, c) => (c.hp < a.hp ? c : a));
       // Prefer weak targets, then staying at max range.
@@ -149,10 +183,11 @@ export function planEnemyTurn(b: Battle, u: Unit): { move: { x: number; y: numbe
 export function threatTiles(b: Battle, u: Unit): { x: number; y: number }[] {
   const out = new Map<string, { x: number; y: number }>();
   for (const t of reachable(b, u)) {
-    for (let dx = -u.def.range; dx <= u.def.range; dx++) {
-      for (let dy = -u.def.range; dy <= u.def.range; dy++) {
+    const r = effRange(b, u, t);
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
         const x = t.x + dx, y = t.y + dy;
-        if (Math.abs(dx) + Math.abs(dy) > u.def.range || x < 0 || y < 0 || x >= b.w || y >= b.h) continue;
+        if (Math.abs(dx) + Math.abs(dy) > r || x < 0 || y < 0 || x >= b.w || y >= b.h) continue;
         out.set(`${x},${y}`, { x, y });
       }
     }

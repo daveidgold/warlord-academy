@@ -1,12 +1,13 @@
 import { ANIMALS, ENEMIES, HERO, UnitDef } from '../data/units';
 import { BattleDef, LOSE_LINES } from '../data/world';
 import {
-  Battle, Unit, outcome, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
+  Battle, Unit, outcome, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
 } from '../battle/logic';
 import { Effect } from '../data/units';
 import { reducedMotion, settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
-import { nextQuestion, recordAnswer } from '../questions/engine';
+import { recordAnswer } from '../questions/engine';
+import { pickQuestion } from '../questions/pick';
 import { Save, store } from '../state';
 import { h, mount, wait, dialogue } from '../ui';
 import { ask } from './question';
@@ -49,14 +50,15 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   let correct = 0, asked = 0;
 
   // ---------- view ----------
-  const board = h('div', { class: 'board', style: `--w:${b.w};--h:${b.h}` });
+  const board = h('div', { class: `board${def.theme ? ' theme-' + def.theme : ''}`, style: `--w:${b.w};--h:${b.h}` });
   const tiles: HTMLElement[][] = [];
   for (let y = 0; y < b.h; y++) {
     tiles.push([]);
     for (let x = 0; x < b.w; x++) {
       const t = b.map[y][x];
-      const cls = t === 'T' ? 'tree' : t === 'R' ? 'rock' : t === '~' ? 'water' : 'grass';
-      const deco = t === 'T' ? '🌲' : t === 'R' ? '🪨' : '';
+      const isles = def.theme === 'isles';
+      const cls = ({ T: 'tree', R: 'rock', '~': 'water', '^': 'hill', f: 'cover', ',': 'shallow' } as Record<string, string>)[t] ?? 'grass';
+      const deco = t === 'T' ? '🌲' : t === 'R' ? '🪨' : t === 'f' ? (isles ? '🎋' : '🌿') : t === '^' ? '⛰️' : '';
       const tile = h('div', { class: `tile ${cls}`, 'data-x': x, 'data-y': y }, deco);
       tiles[y].push(tile);
       board.append(tile);
@@ -81,7 +83,12 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     setSetting('sound', !settings().sound);
     muteBtn.textContent = settings().sound ? '🔊' : '🔇';
   } }, settings().sound ? '🔊' : '🔇');
-  const panel = h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, def.name), muteBtn), order, tip, info, actions, log);
+  const hasTerrain = def.map.some((r) => /[\^f,]/.test(r));
+  const legend = hasTerrain
+    ? h('details', { class: 'legend' }, h('summary', {}, '🗺️ Terrain tips'),
+        ...['^', 'f', ','].filter((t) => def.map.some((r) => r.includes(t))).map((t) => h('div', { class: 'sub' }, terrainNote(t))))
+    : '';
+  const panel = h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, def.name), muteBtn), order, tip, info, actions, legend, log);
   const screen = h('div', { class: 'battle' }, board, panel);
   mount(screen);
 
@@ -107,7 +114,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     el.append(f);
     setTimeout(() => f.remove(), 1000);
   };
-  const BURST: Record<Effect, string> = { none: '💥', stun: '💫', area: '🐾', heal: '💚' };
+  const BURST: Record<Effect, string> = { none: '💥', stun: '💫', area: '🐾', heal: '💚', pierce: '🌀' };
   const burst = (u: Unit, effect: Effect, powered: boolean) => {
     const el = h('span', { class: `burst${powered ? ' powered' : ''}` }, powered ? BURST[effect] : '💥');
     el.style.setProperty('--x', String(u.x));
@@ -136,6 +143,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       h('div', { class: 'who-big' }, `${u.def.emoji} ${u.def.name}`),
       h('div', { class: 'sub' }, `${u.def.species ? u.def.species + ' · ' : ''}${u.def.role} · ❤️ ${u.hp}/${u.maxHp}${u.maxMp ? ` · 🔷 ${u.mp}/${u.maxMp} MP` : ''}`),
       u.team === 'ally' ? h('div', { class: 'sub' }, `⚡ ${u.def.power.name}: ${u.def.power.desc}`) : '',
+      terrainNote(b.map[u.y][u.x]) ? h('div', { class: 'terrain-note' }, `Standing on: ${terrainNote(b.map[u.y][u.x])}`) : '',
     );
   };
   const drawOrder = (list: Unit[], current: Unit) => {
@@ -275,7 +283,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       ]);
       if (choice === 'wait') return;
       if (choice === 'focus') {
-        const q = nextQuestion(Math.random, save.progress);
+        const q = pickQuestion(Math.random, save.progress, save.country);
         const { right } = await ask(q, 'Focus (+MP)');
         asked++;
         if (right) correct++;
@@ -320,7 +328,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         u.mp = (u.mp ?? 0) - POWER_COST;
         draw();
         sfx.power();
-        const q = nextQuestion(Math.random, save.progress);
+        const q = pickQuestion(Math.random, save.progress, save.country);
         ({ right, hinted } = await ask(q, u.def.power.name));
         asked++;
         if (right) correct++;
