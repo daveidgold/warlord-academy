@@ -26,6 +26,8 @@ export interface Save {
   jp?: Record<string, Record<string, number>>; // job points by unit id, then job id
   parent?: import('./parent').ParentSettings; // parent corner settings and custom lists
   log?: import('./parent').LogEntry[]; // recent answers for the parent report
+  profiles?: Record<string, import('./tutor/types').LearnerProfile>; // learner profile per player
+  activeProfile?: string; // which profile is playing
   team?: string[]; // animals that go into battle (max 4); unset means the first 4 in party
   opened?: string[]; // chests already opened // one-time things like tutorialDone
   inventory?: Record<string, number>; // gear item id -> count in the bag

@@ -6,6 +6,7 @@ import { ensureGear } from '../gear/gear';
 import { STUDY_GAIN, activeTeam, addTeamMp, getMp, mpMax, teamFull, teamIds } from '../mp';
 import { heroEmoji } from '../growth';
 import { pickFor, recordFor } from '../parent';
+import { tutorHooks } from '../tutor';
 import { historyQuestion } from '../questions/history';
 import { reducedMotion, settings } from '../settings';
 import { groundSvg, poiArt, propsFor } from '../art/world';
@@ -337,7 +338,7 @@ export function overworld(s: Save): void {
     let right = 0;
     for (let i = 0; i < 3 && !teamFull(s); i++) {
       const q = scroll ? historyQuestion(Math.random, s.progress.english.level, s.country) : pickFor(Math.random, s, { history: false });
-      const a = await ask(q, `Study Stone (${i + 1} of 3)`);
+      const a = await ask(q, `Study Stone (${i + 1} of 3)`, tutorHooks(s, q, { place: 'stone', land: s.country }));
       recordFor(s, q, a.right);
       if (a.right) { right++; addTeamMp(s, STUDY_GAIN); }
       store(s);

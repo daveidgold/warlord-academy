@@ -7,6 +7,7 @@ import { Effect, Element, PowerMove } from '../data/units';
 import { reducedMotion, settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
 import { parentOf, pickFor, recordFor } from '../parent';
+import { startSession, tutorHooks } from '../tutor';
 import { Save, store } from '../state';
 import { h, mount, wait, dialogue } from '../ui';
 import { ask } from './question';
@@ -52,6 +53,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   });
 
   let correct = 0, asked = 0;
+  startSession();
   const xp: Record<string, number> = Object.fromEntries(allyIds.map((id) => [id, 0]));
   const special = (u: Unit) => (u.key && u.key !== 'hero' ? variantOf(save, u.key)?.special : undefined);
 
@@ -519,7 +521,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       if (choice.startsWith('revive:')) {
         const t = b.units.find((v) => v.uid === Number(choice.slice(7)))!;
         const q = pickFor(Math.random, save);
-        const { right } = await ask(q, `Revive ${t.def.name}`);
+        const { right } = await ask(q, `Revive ${t.def.name}`, tutorHooks(save, q, { place: 'revive', land: save.country }));
         asked++;
         if (right) { correct++; xp[u.key!] += XP.correct; }
         recordFor(save, q, right);
@@ -533,7 +535,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       }
       if (choice === 'focus') {
         const q = pickFor(Math.random, save);
-        const { right } = await ask(q, 'Focus (+MP)');
+        const { right } = await ask(q, 'Focus (+MP)', tutorHooks(save, q, { place: 'focus', land: save.country }));
         asked++;
         if (right) { correct++; xp[u.key!] += XP.correct; }
         recordFor(save, q, right);
@@ -578,7 +580,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         draw();
         sfx.power();
         const q = pickFor(Math.random, save);
-        ({ right, hinted } = await ask(q, u.def.power.name));
+        ({ right, hinted } = await ask(q, u.def.power.name, tutorHooks(save, q, { place: 'battle', land: save.country, move: u.def.power.name })));
         asked++;
         if (right) { correct++; xp[u.key!] += XP.correct; }
         recordFor(save, q, right);

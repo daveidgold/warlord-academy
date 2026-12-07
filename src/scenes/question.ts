@@ -3,6 +3,7 @@ import { settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
 import { canSpeak, speak, stopSpeaking } from '../speech';
 import { h, modal } from '../ui';
+import type { AskTutor } from '../tutor';
 
 export interface Answer {
   right: boolean;
@@ -14,7 +15,7 @@ export const usesNumberPad = (q: Question) =>
   q.subject === 'math' && q.level >= 3 && /^\d+$/.test(q.choices[q.answer]);
 
 /** Ask a question in a modal. */
-export function ask(q: Question, moveName: string): Promise<Answer> {
+export function ask(q: Question, moveName: string, tutor?: AskTutor): Promise<Answer> {
   return new Promise((resolve) => {
     let hinted = false;
     let finished = false;
@@ -23,6 +24,12 @@ export function ask(q: Question, moveName: string): Promise<Answer> {
     const tag = q.skill === 'history' ? '📜 History' : `${sub?.emoji ?? '📖'} ${sub?.name ?? 'English'}`;
     const feedback = h('div', { class: 'feedback' });
     const hintBox = h('div', { class: 'hint-box', hidden: true });
+    const tutorBox = h('div', { class: 'tutor-say', hidden: true });
+    const tutorSay = (line: string | null) => {
+      if (!line) return;
+      tutorBox.replaceChildren(h('span', { class: 'tutor-face' }, '🪶'), h('span', {}, h('b', {}, `${tutor?.name ?? 'Wren'}: `), line));
+      tutorBox.hidden = false;
+    };
     const readAloud = () =>
       speak([q.prompt, ...(usesNumberPad(q) ? [] : q.choices.map((c, i) => `${'ABCD'[i]}: ${c}`))]);
 
@@ -66,7 +73,7 @@ export function ask(q: Question, moveName: string): Promise<Answer> {
       };
       document.addEventListener('keydown', onKey);
       answerArea = h('div', { class: 'pad-wrap' }, display, pad);
-      var submit = (value: string) => finish(value === right, () => {
+      var submit = (value: string) => finish(value === right, value, () => {
         display.textContent = value === right ? `${value} ✓` : `${value} ✗  →  ${right}`;
         display.classList.add(value === right ? 'right' : 'wrong');
       });
@@ -74,7 +81,7 @@ export function ask(q: Question, moveName: string): Promise<Answer> {
       choiceButtons = q.choices.map((c, i) =>
         h('button', { class: 'choice', onclick: () => chooseIndex(i) }, c));
       answerArea = h('div', { class: 'choices' }, ...choiceButtons);
-      var chooseIndex = (i: number) => finish(i === q.answer, () => {
+      var chooseIndex = (i: number) => finish(i === q.answer, q.choices[i], () => {
         choiceButtons.forEach((b, j) => {
           b.disabled = true;
           if (j === q.answer) b.classList.add('right');
@@ -88,7 +95,11 @@ export function ask(q: Question, moveName: string): Promise<Answer> {
       if (hinted || finished) return;
       hinted = true;
       hintBtn.disabled = true;
-      if (q.hint) {
+      if (tutor) {
+        hintBox.textContent = '💡 …';
+        void tutor.hint().then((tip) => { hintBox.firstChild!.textContent = `💡 ${tip}`; if (settings().autoRead) speak([tip]); });
+        if (!q.hint) choiceButtons.filter((_, j) => j !== q.answer).slice(0, 2).forEach((b) => { b.disabled = true; b.classList.add('struck'); });
+      } else if (q.hint) {
         hintBox.textContent = `💡 ${q.hint}`;
       } else {
         // No written tip: take away two wrong answers instead.
@@ -110,13 +121,15 @@ export function ask(q: Question, moveName: string): Promise<Answer> {
       answerArea,
       h('div', { class: 'q-tools' }, hintBtn, autoBox),
       hintBox,
+      tutorBox,
       feedback,
     );
+    if (tutor) void tutor.before().then((line) => { if (!finished) tutorSay(line); });
     el.classList.add('question');
     (el.querySelector('.choice, .pad button') as HTMLButtonElement | null)?.focus();
     if (settings().autoRead) readAloud();
 
-    function finish(isRight: boolean, mark: () => void) {
+    function finish(isRight: boolean, chosen: string, mark: () => void) {
       if (finished) return;
       finished = true;
       if (onKey) document.removeEventListener('keydown', onKey);
@@ -136,6 +149,10 @@ export function ask(q: Question, moveName: string): Promise<Answer> {
       );
       if (settings().autoRead && !isRight) speak([q.explain]);
       go.focus();
+      if (tutor) {
+        tutorBox.hidden = true;
+        void tutor.after(isRight, hinted, chosen).then((line) => { tutorSay(line); if (line && settings().autoRead && isRight) speak([line]); });
+      }
     }
   });
 }

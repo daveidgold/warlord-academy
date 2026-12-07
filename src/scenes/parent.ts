@@ -142,6 +142,11 @@ function settingsView(s: Save, rerender: () => void, changePin: () => void): HTM
         class: p.grade === g ? 'primary' : '',
         onclick: () => { setGrade(s, g); store(s); rerender(); },
       }, `Grade ${g}`)))),
+    h('div', { class: 'card' }, h('h3', {}, 'Tutor'),
+      h('p', { class: 'sub' }, 'Wren the tutor gives tips before tricky questions, hints, honest feedback after each answer, and a recap after battles. It remembers which skills need practice.'),
+      h('div', { class: 'seg' },
+        h('button', { class: (p.tutor ?? 'pretend') === 'pretend' ? 'primary' : '', onclick: () => { p.tutor = 'pretend'; store(s); rerender(); } }, 'Pretend tutor (free, no AI)'),
+        h('button', { disabled: true, title: 'Coming later' }, 'AI tutor (coming later)'))),
     h('div', { class: 'card' }, h('h3', {}, 'Hard mode'),
       h('p', { class: 'sub' }, 'Off: a knocked-out teammate who is not revived within 3 turns sits out the rest of that battle. On: they leave the team for good (the hero never does).'),
       h('div', { class: 'seg' }, ...([[false, 'Off'], [true, 'On: permanent loss']] as const).map(([v, label]) => h('button', {

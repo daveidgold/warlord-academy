@@ -11,6 +11,7 @@ import { gearScreen } from './gear';
 import { overworld } from './overworld';
 import { parentCorner } from './parent';
 import { teamScreen } from './team';
+import { Recap, recapFor } from '../tutor';
 import { parentOf } from '../parent';
 import { LANDS, landOf } from '../data/countries';
 import {
@@ -113,6 +114,7 @@ export async function visit(s: Save, p: Place): Promise<void> {
   // Friends resting at the Academy train too, at half speed.
   const resting = s.party.filter((id) => !activeTeam(s).includes(id));
   const ups = grantXp(s, { ...result.xp, ...Object.fromEntries(resting.map((id) => [id, Math.floor((result.won ? XP.win : XP.loss) / 2)])) });
+  const recap = await recapFor(s, { place: 'battle', land: s.country });
   const jobUps = grantJp(s, Object.fromEntries(Object.entries(result.xp).map(([id, x]) => [id, Math.round(x / 3)])));
   store(s);
   if (result.won) {
@@ -153,6 +155,7 @@ export async function visit(s: Save, p: Place): Promise<void> {
         h('div', { class: 'fact' }, `📜 Field Notes: ${recruit.facts![0]}`),
         benched ? h('p', { class: 'hint' }, `Your battle team is full, so ${recruit.name} will wait at the Academy. You can swap teammates there.`) : null) : null,
       lostNote(lost),
+      recapCard(recap),
       xpPanel(s, result.xp, ups, jobUps),
       h('p', { class: 'hint' }, 'Spend supplies at the 🎒 Gear & Crafting bench or the market stall.'),
       finale
@@ -165,6 +168,7 @@ export async function visit(s: Save, p: Place): Promise<void> {
       h('h1', {}, '💪 Good try!'),
       h('p', {}, 'Your team still learned something. Everyone keeps the XP they earned.'),
       lostNote(lost),
+      recapCard(recap),
       xpPanel(s, result.xp, ups, jobUps),
       h('button', { class: 'primary big', onclick: () => worldMap(s) }, 'Back to map ▸'),
     ));
@@ -174,6 +178,12 @@ export async function visit(s: Save, p: Place): Promise<void> {
 const lostNote = (lost: string[]) => (lost.length ? h('div', { class: 'card lost-note' },
   h('h3', {}, '🕊️ Gone for good'),
   h('p', { class: 'sub' }, `${lost.map((id) => `${ANIMALS[id].emoji} ${ANIMALS[id].name}`).join(' and ')} ${lost.length > 1 ? 'were' : 'was'} not revived in time and left your team (Hard mode). Their gear is back in your bag.`)) : null);
+
+const recapCard = (r: Recap | null) => (r ? h('div', { class: 'card tutor-recap' },
+  h('div', { class: 'tutor-say' }, h('span', { class: 'tutor-face' }, '🪶'), h('span', {}, h('b', {}, 'Wren: '), r.headline)),
+  r.strong ? h('div', { class: 'sub' }, `💪 Strong today: ${r.strong}`) : '',
+  r.practice ? h('div', { class: 'sub' }, `🎯 Practice next: ${r.practice}${r.tip ? '. Tip: ' + r.tip : ''}`) : '',
+  r.curiosity ? h('div', { class: 'fact' }, `🤔 Did you know? ${r.curiosity}`) : '') : null);
 
 let heroFace = '🧒';
 const emojiOf = (id: string) => (id === 'hero' ? heroFace : ANIMALS[id].emoji);

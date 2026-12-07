@@ -19,6 +19,8 @@ export interface ParentSettings {
   items: CustomItem[];
   /** Hard mode: a teammate who is not revived in time leaves the team for good. */
   hardMode?: boolean;
+  /** Which tutor helps: the free pretend tutor, or the AI tutor once it exists. */
+  tutor?: 'pretend' | 'ai';
 }
 
 export const WEIGHT_LABELS = ['Off', 'A little', 'Normal', 'Lots'];
