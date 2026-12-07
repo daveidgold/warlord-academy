@@ -422,3 +422,26 @@ button.focus { background: #1f5a6e; border-color: #4fb6d6; }
 .land-blurb { font-size: .75rem; color: var(--muted); text-align: center; }
 .ship { position: absolute; transform: translate(-50%, -130%); font-size: 2.2rem; transition: left 1.2s ease-in-out, top 1.2s ease-in-out; filter: drop-shadow(0 4px 2px #0006); pointer-events: none; }
 @media (max-width: 600px) { .travel-map { aspect-ratio: 3 / 4; } .land { max-width: 46%; padding: 6px 8px; } }
+
+/* v0.5 growth */
+.unit .lvl { position: absolute; left: 1px; top: 1px; font-size: 10px; font-weight: 700; background: rgba(20,20,40,.75); color: #fff; border-radius: 6px; padding: 0 3px; line-height: 14px; pointer-events: none; }
+.tier-rare { box-shadow: 0 0 10px 2px rgba(80,160,255,.75); border-radius: 50%; }
+.tier-legendary { box-shadow: 0 0 14px 4px rgba(255,200,40,.85); border-radius: 50%; animation: legendGlow 2s ease-in-out infinite; }
+@keyframes legendGlow { 50% { box-shadow: 0 0 20px 6px rgba(255,220,90,.95); } }
+.special { color: #b8860b; font-weight: 600; }
+.xp-panel { display: flex; flex-direction: column; gap: 8px; margin: 12px auto; width: 100%; max-width: 460px; text-align: left; }
+.xp-row { display: flex; gap: 10px; align-items: flex-start; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 6px 10px; }
+.xp-row.up { background: rgba(240,180,0,.18); border-color: #f0b400; animation: rowPop .5s ease-out; }
+@keyframes rowPop { 0% { transform: scale(.9); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+.xp-emoji { font-size: 30px; }
+.xp-main { flex: 1; }
+.xp-main small { color: #9fd38a; font-weight: 600; }
+.xp-bar { height: 8px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+.xp-bar span { display: block; height: 100%; background: linear-gradient(90deg,#5c9cff,#7ed957); transition: width .8s; }
+.lvup { color: #ffb347; font-weight: 800; }
+.form-news { margin-top: 4px; font-weight: 600; color: #d6b4ff; }
+.roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.role { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; text-align: center; }
+.role.chosen { outline: 3px solid #f0b400; background: rgba(240,180,0,.18); }
+.role:disabled { opacity: .55; }
+.role-emoji { font-size: 26px; }

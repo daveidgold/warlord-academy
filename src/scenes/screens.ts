@@ -9,6 +9,9 @@ import { runBattle } from './battle';
 import { gearScreen } from './gear';
 import { overworld } from './overworld';
 import { LANDS, landOf } from '../data/countries';
+import {
+  LevelUp, MAX_LEVEL, ROLES, VARIANTS, grantXp, levelFor, roleOf, roleUnlocked, variantOf, xpOf, xpToReach,
+} from '../growth';
 
 export function titleScreen(): void {
   const existing = load();
@@ -98,6 +101,8 @@ export async function visit(s: Save, p: Place): Promise<void> {
   }
   const def = p.battle!;
   const result = await runBattle(s, def);
+  const ups = grantXp(s, result.xp);
+  store(s);
   if (result.won) {
     const rng = Math.random;
     const gold = def.reward.gold + result.correct * 5;
@@ -128,13 +133,71 @@ export async function visit(s: Save, p: Place): Promise<void> {
         h('div', { class: 'big-emoji' }, recruit.emoji),
         h('div', {}, `${recruit.name} the ${recruit.species} joined your team!`),
         h('div', { class: 'fact' }, `📜 Field Notes: ${recruit.facts![0]}`)) : null,
+      xpPanel(s, result.xp, ups),
       h('p', { class: 'hint' }, 'Spend supplies at the 🎒 Gear & Crafting bench or the market stall.'),
       h('button', { class: 'primary big', onclick: () => worldMap(s) }, 'Back to map ▸'),
     ));
   } else {
     store(s);
-    worldMap(s);
+    mount(h('div', { class: 'scene rewards lost' },
+      h('h1', {}, '💪 Good try!'),
+      h('p', {}, 'Your team still learned something. Everyone keeps the XP they earned.'),
+      xpPanel(s, result.xp, ups),
+      h('button', { class: 'primary big', onclick: () => worldMap(s) }, 'Back to map ▸'),
+    ));
   }
+}
+
+const emojiOf = (id: string) => (id === 'hero' ? '🧒' : ANIMALS[id].emoji);
+const nameOf = (s: Save, id: string) => (id === 'hero' ? s.name : ANIMALS[id].name);
+
+/** XP bars for each teammate, plus level-up, new colour form and new role news. */
+function xpPanel(s: Save, gains: Record<string, number>, ups: LevelUp[]): HTMLElement {
+  if (ups.length) sfx.victory();
+  return h('div', { class: 'xp-panel' },
+    ...Object.entries(gains).map(([id, g]) => {
+      const lv = levelFor(s, id);
+      const have = xpOf(s, id) - xpToReach(lv);
+      const need = lv >= MAX_LEVEL ? 1 : xpToReach(lv + 1) - xpToReach(lv);
+      const up = ups.find((u) => u.id === id);
+      const v = id !== 'hero' ? variantOf(s, id) : undefined;
+      return h('div', { class: `xp-row${up ? ' up' : ''}` },
+        h('span', { class: 'xp-emoji', style: v?.filter ? `filter:${v.filter}` : '' }, emojiOf(id)),
+        h('div', { class: 'xp-main' },
+          h('div', {}, h('b', {}, nameOf(s, id)), ` Lv ${lv}`, up ? h('span', { class: 'lvup' }, ' ⬆ LEVEL UP!') : '', h('small', {}, `  +${g} XP`)),
+          h('div', { class: 'xp-bar' }, h('span', { style: `width:${lv >= MAX_LEVEL ? 100 : Math.round((100 * have) / need)}%` })),
+          up?.newForm ? h('div', { class: 'form-news' }, `✨ ${nameOf(s, id)} became a ${up.newForm.tier} ${up.newForm.name}! ${up.newForm.special ? '🌟 ' + up.newForm.special.name + ': ' + up.newForm.special.desc : ''}`) : '',
+          up?.newForm ? h('div', { class: 'fact' }, `📜 ${up.newForm.fact}`) : '',
+          ...(up?.newRoles ?? []).map((r) => h('div', { class: 'form-news' }, `${r.emoji} New hero role unlocked: ${r.name}! Choose it at the Academy or Shrine.`))));
+    }));
+}
+
+/** Pick the hero's role. */
+function rolePicker(s: Save, rerender: () => void): HTMLElement {
+  const current = roleOf(s);
+  return h('div', { class: 'card' },
+    h('h3', {}, '⚔️ Hero role'),
+    h('div', { class: 'roles' }, ...ROLES.map((r) => {
+      const open = roleUnlocked(s, r);
+      return h('button', {
+        class: `role${r.id === current.id ? ' chosen' : ''}`, disabled: !open,
+        onclick: () => { s.heroRole = r.id; store(s); sfx.click(); rerender(); },
+      },
+        h('span', { class: 'role-emoji' }, open ? r.emoji : '🔒'),
+        h('b', {}, r.name),
+        h('span', { class: 'sub' }, open ? r.desc : r.unlock.text),
+        open ? h('span', { class: 'sub' }, `⚡ ${r.power.name}`) : '');
+    })));
+}
+
+function settingsCard(rerender: () => void): HTMLElement {
+  const smart = settings().aiLevel !== 'easy';
+  return h('div', { class: 'card' },
+    h('h3', {}, '🧠 Enemy smarts'),
+    h('p', { class: 'sub' }, smart ? 'Smart: enemies gang up on weak heroes, use hills and bamboo, and run when hurt.' : 'Easy: enemies just walk up and attack.'),
+    h('div', { class: 'row' },
+      h('button', { class: smart ? 'primary' : '', onclick: () => { setSetting('aiLevel', 'smart'); rerender(); } }, 'Smart'),
+      h('button', { class: !smart ? 'primary' : '', onclick: () => { setSetting('aiLevel', 'easy'); rerender(); } }, 'Easy')));
 }
 
 function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
@@ -146,10 +209,15 @@ function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
     h('div', { class: 'grid2' },
       h('div', { class: 'card' },
         h('h3', {}, 'Your team'),
+        h('div', { class: 'member' }, h('span', { class: 'big-emoji' }, '🧒'),
+          h('div', {}, h('b', {}, `${s.name} · Lv ${levelFor(s, 'hero')}`), h('div', { class: 'sub' }, `${roleOf(s).emoji} ${roleOf(s).name} · ⚡ ${roleOf(s).power.name}`))),
         ...s.party.map((id) => {
           const a = ANIMALS[id];
-          return h('div', { class: 'member' }, h('span', { class: 'big-emoji' }, a.emoji),
-            h('div', {}, h('b', {}, `${a.name} the ${a.species}`), h('div', { class: 'sub' }, `${a.role} · ⚡ ${a.power.name}`)));
+          const v = variantOf(s, id);
+          return h('div', { class: 'member' }, h('span', { class: `big-emoji tier-${v?.tier ?? 'common'}`, style: v?.filter ? `filter:${v.filter}` : '' }, a.emoji),
+            h('div', {}, h('b', {}, `${a.name} the ${v?.name ?? a.species} · Lv ${levelFor(s, id)}`),
+              h('div', { class: 'sub' }, `${a.role} · ⚡ ${a.power.name}${v?.special ? ' · 🌟 ' + v.special.name : ''}`),
+              nextForm(s, id)));
         })),
       h('div', { class: 'card' },
         h('h3', {}, 'Study record'),
@@ -157,6 +225,8 @@ function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
         h('div', {}, `📖 English: level ${e.level} · ${e.correct}/${e.answered} right (${pct(e)})`),
         h('p', { class: 'sub' }, 'Levels go up after 3 right in a row, and down after 2 misses in a row.')),
     ),
+    rolePicker(s, () => academy(s, title, icon)),
+    settingsCard(() => academy(s, title, icon)),
     h('div', { class: 'card' },
       h('h3', {}, '📜 Field Notes: real animal facts'),
       ...s.party.flatMap((id) => ANIMALS[id].facts!.map((f) => h('div', { class: 'fact' }, `${ANIMALS[id].emoji} ${f}`)))),
@@ -199,4 +269,11 @@ function voicePicker(): HTMLElement | string {
     h('p', { class: 'sub' }, 'Pick the voice that reads questions aloud. Voices come from this device, so each device has different ones.'),
     h('div', { class: 'row' }, select,
       h('button', { class: 'small', onclick: () => speak(['Hi there. This is how I will read your questions.']) }, '▶ Try it')));
+}
+
+/** Hint about the next colour form, so kids have something to chase. */
+function nextForm(s: Save, id: string): HTMLElement | string {
+  const lv = levelFor(s, id);
+  const next = VARIANTS[id]?.find((v) => v.level > lv);
+  return next ? h('div', { class: 'sub' }, `✨ At level ${next.level}: becomes a ${next.tier} ${next.name}`) : '';
 }

@@ -1,4 +1,4 @@
-import { ANIMALS, ENEMIES, HERO, UnitDef } from '../data/units';
+import { ENEMIES, UnitDef } from '../data/units';
 import { BattleDef, LOSE_LINES } from '../data/world';
 import {
   Battle, Unit, outcome, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
@@ -11,7 +11,8 @@ import { pickQuestion } from '../questions/pick';
 import { Save, store } from '../state';
 import { h, mount, wait, dialogue } from '../ui';
 import { ask } from './question';
-import { applyGear, count, ensureGear } from '../gear/gear';
+import { count, ensureGear } from '../gear/gear';
+import { XP, levelFor, unitDefFor, variantOf } from '../growth';
 import { HERB_POTION, MP_TONIC, ITEMS } from '../gear/items';
 import { FOCUS_GAIN, POWER_COST, getMp, mpMax, setMp, teamIds } from '../mp';
 import { dist } from '../battle/logic';
@@ -20,6 +21,8 @@ export interface BattleResult {
   won: boolean;
   correct: number;
   asked: number;
+  /** XP earned by each teammate id. */
+  xp: Record<string, number>;
 }
 
 export async function runBattle(save: Save, def: BattleDef): Promise<BattleResult> {
@@ -29,8 +32,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
 
   ensureGear(save);
   const allyIds = teamIds(save);
-  const baseDef = (id: string): UnitDef => (id === 'hero' ? { ...HERO, name: save.name || 'You' } : ANIMALS[id]);
-  const allies = allyIds.map((id) => applyGear(baseDef(id), save.equipment?.[id]));
+  const allies = allyIds.map((id) => unitDefFor(save, id));
   const b: Battle = {
     map: def.map,
     w: def.map[0].length,
@@ -48,6 +50,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   });
 
   let correct = 0, asked = 0;
+  const xp: Record<string, number> = Object.fromEntries(allyIds.map((id) => [id, 0]));
+  const special = (u: Unit) => (u.key && u.key !== 'hero' ? variantOf(save, u.key)?.special : undefined);
 
   // ---------- view ----------
   const board = h('div', { class: `board${def.theme ? ' theme-' + def.theme : ''}`, style: `--w:${b.w};--h:${b.h}` });
@@ -69,7 +73,13 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     const el = h('div', { class: `unit ${u.team}` },
       h('span', { class: 'emoji' }, u.def.emoji),
       h('span', { class: 'hpbar' }, h('span', { class: 'hpfill' })),
-      u.team === 'ally' ? h('span', { class: 'mpbar' }, h('span', { class: 'mpfill' })) : '');
+      u.team === 'ally' ? h('span', { class: 'mpbar' }, h('span', { class: 'mpfill' })) : '',
+      u.team === 'ally' ? h('span', { class: 'lvl' }, `${levelFor(save, allyIds[u.uid])}`) : '');
+    if (u.team === 'ally') {
+      const v = allyIds[u.uid] !== 'hero' ? variantOf(save, allyIds[u.uid]) : undefined;
+      if (v?.filter) (el.querySelector('.emoji') as HTMLElement).style.filter = v.filter;
+      if (v && v.tier !== 'common') el.classList.add(`tier-${v.tier}`);
+    }
     el.style.setProperty('--bob', `${(u.uid % 5) * 0.3}s`);
     sprites.set(u.uid, el);
     board.append(el);
@@ -143,6 +153,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       h('div', { class: 'who-big' }, `${u.def.emoji} ${u.def.name}`),
       h('div', { class: 'sub' }, `${u.def.species ? u.def.species + ' · ' : ''}${u.def.role} · ❤️ ${u.hp}/${u.maxHp}${u.maxMp ? ` · 🔷 ${u.mp}/${u.maxMp} MP` : ''}`),
       u.team === 'ally' ? h('div', { class: 'sub' }, `⚡ ${u.def.power.name}: ${u.def.power.desc}`) : '',
+      special(u) ? h('div', { class: 'sub special' }, `🌟 ${special(u)!.name}: ${special(u)!.desc}`) : '',
       terrainNote(b.map[u.y][u.x]) ? h('div', { class: 'terrain-note' }, `Standing on: ${terrainNote(b.map[u.y][u.x])}`) : '',
     );
   };
@@ -260,7 +271,14 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   });
 
   // ---------- turns ----------
-  async function allyTurn(u: Unit) {
+  async function allyTurn(u: Unit, fresh = true) {
+    const sp = special(u);
+    if (fresh && sp?.kind === 'regen' && u.hp < u.maxHp) {
+      const amt = Math.min(3, u.maxHp - u.hp);
+      u.hp += amt;
+      showHits([{ target: u, amount: amt, kind: 'heal' }]);
+    }
+    if (fresh && sp?.kind === 'mpRegen') gainMp(u, 1);
     const start = { x: u.x, y: u.y };
     tiles[u.y][u.x].classList.add('active');
     if (++tipAge >= 2) tip.hidden = true;
@@ -286,7 +304,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         const q = pickQuestion(Math.random, save.progress, save.country);
         const { right } = await ask(q, 'Focus (+MP)');
         asked++;
-        if (right) correct++;
+        if (right) { correct++; xp[u.key!] += XP.correct; }
         save.progress[q.subject] = recordAnswer(save.progress[q.subject], right);
         sfx.heal();
         gainMp(u, right ? FOCUS_GAIN.right : FOCUS_GAIN.wrong);
@@ -316,7 +334,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       }
       if (choice === 'undo') {
         u.x = start.x; u.y = start.y; draw();
-        return allyTurn(u);
+        return allyTurn(u, false);
       }
       const cancel = h('button', {}, '✖ Back');
       actions.replaceChildren(h('div', { class: 'hint' }, 'Tap a red enemy to target.'), cancel);
@@ -331,7 +349,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         const q = pickQuestion(Math.random, save.progress, save.country);
         ({ right, hinted } = await ask(q, u.def.power.name));
         asked++;
-        if (right) correct++;
+        if (right) { correct++; xp[u.key!] += XP.correct; }
         save.progress[q.subject] = recordAnswer(save.progress[q.subject], right);
         store(save);
       }
@@ -343,6 +361,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         : `${u.def.name} attacks ${target.def.name}.`);
       burst(target, u.def.power.effect, powered);
       showHits(hits, powered);
+      xp[u.key!] += XP.ko * hits.filter((r) => r.kind === 'damage' && r.target.hp <= 0 && r.target.team === 'enemy').length;
       if (powered) await wait(350);
       if (right && u.def.power.effect === 'stun' && target.hp > 0) say(`${target.def.name} is stunned!`);
       return;
@@ -350,7 +369,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   }
 
   async function enemyTurn(u: Unit) {
-    const plan = planEnemyTurn(b, u);
+    const plan = planEnemyTurn(b, u, settings().aiLevel);
     tiles[u.y][u.x].classList.add('active');
     await wait(300);
     if (plan.move.x !== u.x || plan.move.y !== u.y) sfx.step();
@@ -363,6 +382,13 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       say(`${u.def.name} attacks ${plan.target.def.name}.`);
       burst(plan.target, 'none', false);
       showHits(hits);
+      if (special(plan.target)?.kind === 'thorns' && u.hp > 0) {
+        await wait(250);
+        const amt = Math.min(u.hp, 2);
+        u.hp -= amt;
+        say(`${plan.target.def.name}'s ${special(plan.target)!.name} hurts ${u.def.name}!`);
+        showHits([{ target: u, amount: amt, kind: 'damage' }]);
+      }
       await wait(400);
     }
     clearMarks();
@@ -392,6 +418,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   }
 
   const won = outcome(b) === 'win';
+  for (const id of allyIds) xp[id] += won ? XP.win : XP.loss;
   for (const u of b.units) if (u.key) setMp(save, u.key, u.mp ?? 0);
   store(save);
   actions.replaceChildren();
@@ -399,5 +426,5 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   await wait(400);
   if (won) await dialogue(def.outro, screen);
   else await dialogue(LOSE_LINES, screen);
-  return { won, correct, asked };
+  return { won, correct, asked, xp };
 }

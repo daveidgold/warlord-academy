@@ -5,10 +5,12 @@ export interface Settings {
   voiceDialogue: boolean;
   /** Voice chosen for reading questions; empty means pick the calmest automatically. */
   voiceName: string;
+  /** How clever enemies are. */
+  aiLevel: 'smart' | 'easy';
 }
 
 const KEY = 'warlord-academy-settings';
-const defaults: Settings = { sound: true, autoRead: false, voiceDialogue: true, voiceName: '' };
+const defaults: Settings = { sound: true, autoRead: false, voiceDialogue: true, voiceName: '', aiLevel: 'smart' };
 
 let current: Settings = (() => {
   try {

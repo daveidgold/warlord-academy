@@ -1,4 +1,5 @@
-import { ANIMALS, HERO, UnitDef } from '../data/units';
+import { ANIMALS, UnitDef } from '../data/units';
+import { baseDefFor, levelFor, variantOf } from '../growth';
 import { EQUIP_SLOTS, EquipSlot, applyGear, buy, canBuy, canCraft, canEquip, canUpgrade, count, craft, ensureGear, equip, maxMp, upgrade } from '../gear/gear';
 import { BASE_MP, ITEMS, ITEM_LIST, Item, StatKey } from '../gear/items';
 import { Save, store } from '../state';
@@ -21,8 +22,8 @@ const costText = (c: NonNullable<Item['recipe']>) =>
 
 interface Member { id: string; def: UnitDef }
 const members = (s: Save): Member[] => [
-  { id: 'hero', def: { ...HERO, name: s.name } },
-  ...s.party.filter((id) => ANIMALS[id]).map((id) => ({ id, def: ANIMALS[id] })),
+  { id: 'hero', def: baseDefFor(s, 'hero') },
+  ...s.party.filter((id) => ANIMALS[id]).map((id) => ({ id, def: baseDefFor(s, id) })),
 ];
 
 export function gearScreen(s: Save, back: () => void): void {
@@ -72,8 +73,8 @@ function teamTab(s: Save, change: (m?: string) => void): HTMLElement {
     });
     return h('div', { class: 'card char-card' },
       h('div', { class: 'char-head' },
-        h('span', { class: 'portrait-big' }, def.emoji),
-        h('div', {}, h('b', {}, def.name), h('div', { class: 'sub' }, def.role))),
+        h('span', { class: `portrait-big tier-${variantOf(s, id)?.tier ?? 'common'}`, style: variantOf(s, id)?.filter ? `filter:${variantOf(s, id)!.filter}` : '' }, def.emoji),
+        h('div', {}, h('b', {}, def.name), h('div', { class: 'sub' }, `Lv ${levelFor(s, id)} · ${variantOf(s, id)?.tier !== 'common' && variantOf(s, id) ? variantOf(s, id)!.name + ' · ' : ''}${def.role}`))),
       h('div', { class: 'slots' }, ...slots),
       statBlock(def, eq));
   }));
