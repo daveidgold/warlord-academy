@@ -17,6 +17,8 @@ export interface ParentSettings {
   weights: Record<Subject, number>;
   spelling: string[];
   items: CustomItem[];
+  /** Hard mode: a teammate who is not revived in time leaves the team for good. */
+  hardMode?: boolean;
 }
 
 export const WEIGHT_LABELS = ['Off', 'A little', 'Normal', 'Lots'];

@@ -32,3 +32,21 @@ describe('knocked out and revive', () => {
     expect(outcome(b)).toBe('lose');
   });
 });
+
+import { loseFriends } from '../src/mp';
+import { newSave } from '../src/state';
+
+describe('hard mode loss', () => {
+  it('removes fallen friends from party and team and returns their gear', () => {
+    const s = newSave('Gio', 'fox');
+    s.party.push('bear');
+    s.team = ['fox', 'bear'];
+    s.equipment = { bear: { weapon: 'w1' } };
+    const lost = loseFriends(s, ['bear', 'hero']);
+    expect(lost).toEqual(['bear']);
+    expect(s.party).toEqual(['fox']);
+    expect(s.team).toEqual(['fox']);
+    expect(s.inventory?.w1).toBe(1);
+    expect(s.equipment?.bear).toBeUndefined();
+  });
+});

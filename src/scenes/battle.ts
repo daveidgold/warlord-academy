@@ -6,7 +6,7 @@ import {
 import { Effect } from '../data/units';
 import { reducedMotion, settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
-import { pickFor, recordFor } from '../parent';
+import { parentOf, pickFor, recordFor } from '../parent';
 import { Save, store } from '../state';
 import { h, mount, wait, dialogue } from '../ui';
 import { ask } from './question';
@@ -23,6 +23,8 @@ export interface BattleResult {
   asked: number;
   /** XP earned by each teammate id. */
   xp: Record<string, number>;
+  /** Teammates (animal ids) who were not revived in time. */
+  fallen: string[];
 }
 
 export async function runBattle(save: Save, def: BattleDef): Promise<BattleResult> {
@@ -84,6 +86,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     if (!fancy || typeof document.elementsFromPoint !== 'function') return null;
     return (document.elementsFromPoint(me.clientX, me.clientY).find((n) => n.classList?.contains('tile')) as HTMLElement) ?? null;
   };
+  const hard = !!parentOf(save).hardMode;
   const koFresh = new Set<number>(); // knocked out this round: the countdown starts next round
   const sprites = new Map<number, HTMLElement>();
   /** In the tilted view, units stand in a flat layer above the board, placed over their tile. */
@@ -237,7 +240,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       if (u.team === 'ally' && u.hp <= 0 && u.ko === undefined && !u.fallen) {
         u.ko = KO_TURNS;
         koFresh.add(u.uid);
-        say(`💤 ${u.def.name} is knocked out! A teammate next to them can revive them within ${KO_TURNS} turns.`);
+        say(`💤 ${u.def.name} is knocked out! A teammate next to them can revive them within ${KO_TURNS} turns.${hard && u.key !== 'hero' ? ' Hard mode: if not, they leave for good!' : ''}`);
       }
       const isKo = u.hp <= 0 && (u.ko ?? 0) > 0;
       el.classList.toggle('ko', isKo);
@@ -607,7 +610,9 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       if (u.ko === 0) {
         u.ko = undefined;
         u.fallen = true;
-        say(`🕊️ ${u.def.name} was not revived in time and is out for the rest of this battle.`);
+        say(hard && u.key !== 'hero'
+          ? `🕊️ ${u.def.name} was not revived in time and has left your team for good.`
+          : `🕊️ ${u.def.name} was not revived in time and is out for the rest of this battle.`);
       } else say(`💤 ${u.def.name} can still be revived: ${u.ko} turn${u.ko === 1 ? '' : 's'} left.`);
     }
     draw();
@@ -622,5 +627,6 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   await wait(400);
   if (won) await dialogue(def.outro, screen);
   else await dialogue(LOSE_LINES, screen);
-  return { won, correct, asked, xp };
+  const fallen = b.units.filter((u) => u.fallen && u.key && u.key !== 'hero').map((u) => u.key!);
+  return { won, correct, asked, xp, fallen };
 }

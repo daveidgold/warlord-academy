@@ -142,6 +142,12 @@ function settingsView(s: Save, rerender: () => void, changePin: () => void): HTM
         class: p.grade === g ? 'primary' : '',
         onclick: () => { setGrade(s, g); store(s); rerender(); },
       }, `Grade ${g}`)))),
+    h('div', { class: 'card' }, h('h3', {}, 'Hard mode'),
+      h('p', { class: 'sub' }, 'Off: a knocked-out teammate who is not revived within 3 turns sits out the rest of that battle. On: they leave the team for good (the hero never does).'),
+      h('div', { class: 'seg' }, ...([[false, 'Off'], [true, 'On: permanent loss']] as const).map(([v, label]) => h('button', {
+        class: !!p.hardMode === v ? 'primary' : '',
+        onclick: () => { p.hardMode = v; store(s); rerender(); },
+      }, label)))),
     h('div', { class: 'card' }, h('h3', {}, 'PIN'),
       h('button', { class: 'small', onclick: changePin }, 'Change PIN')));
 }

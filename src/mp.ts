@@ -57,3 +57,20 @@ export function addTeamMp(s: Save, amount: number): Record<string, number> {
 }
 
 export const teamFull = (s: Save): boolean => teamIds(s).every((id) => getMp(s, id) >= mpMax(s, id));
+
+/** Hard mode: friends who fell in battle leave for good. Their gear goes back to the bag. */
+export function loseFriends(s: Save, ids: string[]): string[] {
+  const lost = ids.filter((id) => id !== 'hero' && s.party.includes(id));
+  for (const id of lost) {
+    s.party = s.party.filter((x) => x !== id);
+    if (s.team) s.team = s.team.filter((x) => x !== id);
+    const eq = s.equipment?.[id];
+    if (eq) {
+      s.inventory ??= {};
+      for (const item of Object.values(eq)) if (item) s.inventory[item] = (s.inventory[item] ?? 0) + 1;
+      delete s.equipment![id];
+    }
+    if (s.mp) delete s.mp[id];
+  }
+  return lost;
+}

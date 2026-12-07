@@ -1,6 +1,6 @@
 import { ANIMALS, STARTERS } from '../data/units';
 import { ACADEMY_INTRO, ENDING, FINAL_BATTLE, Place, VILLAGE_TALK } from '../data/world';
-import { TEAM_MAX, activeTeam, joinTeam, toggleTeam } from '../mp';
+import { TEAM_MAX, activeTeam, joinTeam, loseFriends, toggleTeam } from '../mp';
 import { Save, load, newSave, store, wipe } from '../state';
 import { settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
@@ -10,6 +10,7 @@ import { runBattle } from './battle';
 import { gearScreen } from './gear';
 import { overworld } from './overworld';
 import { parentCorner } from './parent';
+import { parentOf } from '../parent';
 import { LANDS, landOf } from '../data/countries';
 import {
   LevelUp, MAX_LEVEL, XP, heroEmoji, ROLES, VARIANTS, grantXp, levelFor, roleOf, roleUnlocked, variantOf, xpOf, xpToReach,
@@ -106,6 +107,8 @@ export async function visit(s: Save, p: Place): Promise<void> {
   }
   const def = p.battle!;
   const result = await runBattle(s, def);
+  const lost = parentOf(s).hardMode ? loseFriends(s, result.fallen) : [];
+  for (const id of lost) delete result.xp[id];
   // Friends resting at the Academy train too, at half speed.
   const resting = s.party.filter((id) => !activeTeam(s).includes(id));
   const ups = grantXp(s, { ...result.xp, ...Object.fromEntries(resting.map((id) => [id, Math.floor((result.won ? XP.win : XP.loss) / 2)])) });
@@ -147,6 +150,7 @@ export async function visit(s: Save, p: Place): Promise<void> {
         h('div', {}, `${recruit.name} the ${recruit.species} joined your team!`),
         h('div', { class: 'fact' }, `📜 Field Notes: ${recruit.facts![0]}`),
         benched ? h('p', { class: 'hint' }, `Your battle team is full, so ${recruit.name} will wait at the Academy. You can swap teammates there.`) : null) : null,
+      lostNote(lost),
       xpPanel(s, result.xp, ups),
       h('p', { class: 'hint' }, 'Spend supplies at the 🎒 Gear & Crafting bench or the market stall.'),
       finale
@@ -158,11 +162,16 @@ export async function visit(s: Save, p: Place): Promise<void> {
     mount(h('div', { class: 'scene rewards lost' },
       h('h1', {}, '💪 Good try!'),
       h('p', {}, 'Your team still learned something. Everyone keeps the XP they earned.'),
+      lostNote(lost),
       xpPanel(s, result.xp, ups),
       h('button', { class: 'primary big', onclick: () => worldMap(s) }, 'Back to map ▸'),
     ));
   }
 }
+
+const lostNote = (lost: string[]) => (lost.length ? h('div', { class: 'card lost-note' },
+  h('h3', {}, '🕊️ Gone for good'),
+  h('p', { class: 'sub' }, `${lost.map((id) => `${ANIMALS[id].emoji} ${ANIMALS[id].name}`).join(' and ')} ${lost.length > 1 ? 'were' : 'was'} not revived in time and left your team (Hard mode). Their gear is back in your bag.`)) : null);
 
 let heroFace = '🧒';
 const emojiOf = (id: string) => (id === 'hero' ? heroFace : ANIMALS[id].emoji);
