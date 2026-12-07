@@ -375,3 +375,18 @@ button.focus { background: #1f5a6e; border-color: #4fb6d6; }
 }
 .confetti { position: fixed; top: -40px; font-size: 1.6rem; pointer-events: none; z-index: 50; animation: fall linear forwards; }
 @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+
+/* Treasure chest opening */
+.chest-open { position: relative; display: grid; place-items: center; height: 110px; }
+.chest-lid { font-size: 84px; animation: chest-pop .6s ease-out; }
+.chest-sparkle { position: absolute; font-size: 40px; animation: sparkle 1s ease-out forwards; }
+@keyframes chest-pop { 0% { transform: scale(.4) rotate(-10deg); } 50% { transform: scale(1.25) rotate(6deg); } 100% { transform: none; } }
+@keyframes sparkle { 0% { opacity: 0; transform: translateY(10px) scale(.5); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-50px) scale(1.4); } }
+.chest-title { text-align: center; color: var(--gold); }
+.chest-loot { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 16px; }
+.loot-item { display: flex; align-items: center; gap: 12px; font-size: 1.3rem; background: #1a2030; padding: 8px 12px; border-radius: 12px;
+  opacity: 0; animation: loot-in .4s ease-out forwards; }
+.loot-emoji { font-size: 1.8rem; }
+@keyframes loot-in { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
+.ow-poi.k-chest.done .ow-poi-icon { filter: grayscale(.7) brightness(.8); animation: none; }
+.no-anim { transition: none !important; }

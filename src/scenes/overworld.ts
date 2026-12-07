@@ -52,7 +52,6 @@ const POI_ICON: Record<Poi['kind'], string> = {
 function poiIcon(s: Save, p: Poi): string {
   if (p.id === 'keep') return '🏰';
   if (p.id === 'thornwood') return s.cleared.includes('thornwood') ? '🏕️' : '🐺';
-  if (p.kind === 'chest' && s.opened?.includes(p.id)) return '📭';
   return POI_ICON[p.kind];
 }
 
@@ -76,10 +75,10 @@ export function overworld(s: Save): void {
   for (const p of POIS) {
     const wp = p.place ? IRONHOLD.places.find((q) => q.id === p.place) : undefined;
     const locked = wp ? !isOpen(s, wp) : false;
-    const done = p.kind === 'battle' && s.cleared.includes(p.place!);
+    const done = (p.kind === 'battle' && s.cleared.includes(p.place!)) || (p.kind === 'chest' && !!s.opened?.includes(p.id));
     const el = h('div', { class: `ow-poi k-${p.kind}${locked ? ' locked' : ''}${done ? ' done' : ''}${p.kind === 'battle' && !locked && !done ? ' danger' : ''}` },
       h('span', { class: 'ow-poi-icon' }, poiIcon(s, p)),
-      h('span', { class: 'ow-poi-label' }, p.name + (locked ? ' 🔒' : done ? ' ✓' : '')));
+      h('span', { class: 'ow-poi-label' }, (p.kind === 'chest' && done ? 'Opened' : p.name) + (locked ? ' 🔒' : done ? ' ✓' : '')));
     place(el, p.x, p.y);
     world.append(el);
   }
@@ -126,8 +125,15 @@ export function overworld(s: Save): void {
     player.style.setProperty('--face', String(facing));
     camera();
   };
+  // Place the camera instantly on first draw (no sliding in from the corner).
+  world.classList.add('no-anim');
+  player.classList.add('no-anim');
+  partner.classList.add('no-anim');
   drawActors();
-  requestAnimationFrame(camera);
+  requestAnimationFrame(() => {
+    camera();
+    requestAnimationFrame(() => [world, player, partner].forEach((e) => e.classList.remove('no-anim')));
+  });
   const onResize = () => camera();
   window.addEventListener('resize', onResize);
 
@@ -225,7 +231,7 @@ export function overworld(s: Save): void {
         break;
       case 'chest':
         backOff();
-        openChest(p);
+        await openChest(p);
         break;
       case 'stone':
         backOff();
@@ -235,25 +241,36 @@ export function overworld(s: Save): void {
     busy = false;
   }
 
-  function openChest(p: Poi) {
+  /** Open a chest: the lid pops, loot flies out, and a card lists it until you tap OK. */
+  async function openChest(p: Poi) {
     s.opened ??= [];
-    if (s.opened.includes(p.id)) return showToast('This chest is empty.');
+    if (s.opened.includes(p.id)) return showToast('You already opened this chest.');
     s.opened.push(p.id);
     const l = p.loot ?? {};
     s.supplies.wood += l.wood ?? 0;
     s.supplies.herbs += l.herbs ?? 0;
     s.supplies.iron += l.iron ?? 0;
     s.gold += l.gold ?? 0;
-    const parts = [
-      l.gold ? `💰 ${l.gold}` : '', l.wood ? `🪵 ${l.wood}` : '', l.herbs ? `🌿 ${l.herbs}` : '', l.iron ? `⛓️ ${l.iron}` : '',
-    ];
+    const loot: [string, string][] = [];
+    if (l.gold) loot.push(['💰', `${l.gold} gold`]);
+    if (l.wood) loot.push(['🪵', `${l.wood} wood`]);
+    if (l.herbs) loot.push(['🌿', `${l.herbs} herbs`]);
+    if (l.iron) loot.push(['⛓️', `${l.iron} iron`]);
     for (const [id, n] of Object.entries(l.items ?? {})) {
       s.inventory![id] = (s.inventory![id] ?? 0) + n;
-      parts.push(`${ITEMS[id].emoji} ${ITEMS[id].name}`);
+      loot.push([ITEMS[id].emoji, `${n > 1 ? n + ' ' : ''}${ITEMS[id].name}`]);
     }
     store(s);
     sfx.victory();
-    showToast(`🧰 You found: ${parts.filter(Boolean).join('  ')}`);
+    await new Promise<void>((resolve) => {
+      const { close } = modal(
+        h('div', { class: 'chest-open' }, h('span', { class: 'chest-lid' }, '🧰'), h('span', { class: 'chest-sparkle' }, '✨')),
+        h('h2', { class: 'chest-title' }, `${p.name} opened!`),
+        h('div', { class: 'chest-loot' }, ...loot.map(([e, t], i) =>
+          h('div', { class: 'loot-item', style: `animation-delay:${0.35 + i * 0.18}s` }, h('span', { class: 'loot-emoji' }, e), t))),
+        h('button', { class: 'primary big-choice', onclick: () => { close(); resolve(); } }, 'Awesome! ▸'),
+      );
+    });
     overworldRefresh();
   }
 
