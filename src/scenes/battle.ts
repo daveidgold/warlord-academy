@@ -3,7 +3,7 @@ import { BattleDef, LOSE_LINES, PHASES } from '../data/world';
 import {
   Battle, KO_TURNS, Unit, outcome, revivable, revive, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
 } from '../battle/logic';
-import { Effect } from '../data/units';
+import { Effect, Element, PowerMove } from '../data/units';
 import { reducedMotion, settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
 import { parentOf, pickFor, recordFor } from '../parent';
@@ -11,7 +11,7 @@ import { Save, store } from '../state';
 import { h, mount, wait, dialogue } from '../ui';
 import { ask } from './question';
 import { count, ensureGear } from '../gear/gear';
-import { XP, levelFor, unitDefFor, variantOf } from '../growth';
+import { XP, jobOf, levelFor, unitDefFor, variantOf } from '../growth';
 import { hasSprite, spriteSvg } from '../art/sprites';
 import { HERB_POTION, MP_TONIC, ITEMS } from '../gear/items';
 import { FOCUS_GAIN, POWER_COST, getMp, mpMax, setMp, teamIds } from '../mp';
@@ -73,7 +73,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     }
   }
   const artFor = (u: Unit) => (fancy && hasSprite(u.def.id)
-    ? spriteSvg(u.def.id, { role: save.heroRole ?? 'squire', grown: !!save.flags?.grownUp }) : '');
+    ? spriteSvg(u.def.id, { role: save.heroRole ?? 'squire', job: u.team === 'ally' && u.key ? jobOf(save, u.key).id : undefined, grown: !!save.flags?.grownUp }) : '');
   /** Face left or right. Enemies start facing left. */
   const face = (u: Unit, dx: number) => {
     const el = sprites.get(u.uid);
@@ -160,7 +160,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     stage.addEventListener('touchend', () => { pinch = 0; });
   }
   const addSprite = (u: Unit) => {
-    const el = h('div', { class: `unit ${u.team}` },
+    const el = h('div', { class: `unit ${u.team}${u.team === 'ally' && u.key && jobOf(save, u.key).magic ? ' magic' : ''}` },
       h('span', { class: 'ushadow' }),
       artFor(u) ? h('span', { class: 'emoji has-art', html: artFor(u) }) : h('span', { class: 'emoji' }, u.def.emoji),
       h('span', { class: 'hpbar' }, h('span', { class: 'hpfill' })),
@@ -264,8 +264,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   };
   const BURST: Record<Effect, string> = { none: '💥', stun: '💫', area: '🐾', heal: '💚', pierce: '🌀' };
   /** Particle effects in the 3D view; the old emoji burst in simple mode. */
-  const fx = (u: Unit, effect: Effect | 'hit' | 'phase', powered: boolean) => {
-    const box = h('span', { class: `fx fx-${effect}${powered ? ' big' : ''}` });
+  const fx = (u: Unit, effect: Effect | 'hit' | 'phase', powered: boolean, element?: Element) => {
+    const box = h('span', { class: `fx fx-${effect}${powered ? ' big' : ''}${element ? ' el-' + element : ''}` });
     const n = effect === 'heal' ? 10 : effect === 'phase' ? 18 : powered ? 14 : 8;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
@@ -282,8 +282,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     pos(box, u.x, u.y);
     setTimeout(() => box.remove(), 1100);
   };
-  const burst = (u: Unit, effect: Effect, powered: boolean) => {
-    if (fancy) fx(u, powered ? effect : 'hit', powered);
+  const burst = (u: Unit, effect: Effect, powered: boolean, element?: Element) => {
+    if (fancy) fx(u, powered ? effect : 'hit', powered, element);
     const el = h('span', { class: `burst${powered ? ' powered' : ''}` }, powered ? BURST[effect] : '💥');
     if (!fancy) { layer.append(el); pos(el, u.x, u.y); setTimeout(() => el.remove(), 700); }
     if (powered && !reducedMotion()) {
@@ -356,12 +356,63 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     });
 
   // ---------- attack animations ----------
-  const animateAttack = async (u: Unit, target: Unit) => {
+  /** A spell: casting pose and magic circle, then a bolt, beam, vines or a flying orb. */
+  const castSpell = async (u: Unit, target: Unit, element: Element) => {
+    const el = sprites.get(u.uid)!;
+    face(u, target.x - u.x);
+    const circle = h('span', { class: `mcircle el-${element}` }, h('i', {}), h('b', {}));
+    layer.append(circle);
+    pos(circle, u.x, u.y);
+    el.classList.add('casting');
+    sfx.power();
+    await wait(520);
+    el.classList.remove('casting');
+    circle.classList.add('done');
+    setTimeout(() => circle.remove(), 400);
+    if (element === 'thunder' || element === 'light') {
+      const strike = h('span', { class: `skystrike el-${element}` }, h('i', {}));
+      layer.append(strike);
+      pos(strike, target.x, target.y);
+      await wait(300);
+      setTimeout(() => strike.remove(), 400);
+    } else if (element === 'nature') {
+      const vines = h('span', { class: 'vines' }, ...[0, 1, 2, 3, 4].map((k) => h('i', { style: `--k:${k}` })));
+      layer.append(vines);
+      pos(vines, target.x, target.y);
+      await wait(380);
+      setTimeout(() => vines.remove(), 500);
+    } else if (element === 'shadow') {
+      const puff = (x: number, y: number) => { const p = h('span', { class: 'smoke' }, h('i', {}), h('i', {}), h('i', {})); layer.append(p); pos(p, x, y); setTimeout(() => p.remove(), 700); };
+      puff(u.x, u.y);
+      el.classList.add('vanish');
+      await wait(200);
+      puff(target.x, target.y);
+      el.classList.remove('vanish');
+      el.style.setProperty('--lx', String(Math.sign(target.x - u.x) * 0.35));
+      el.style.setProperty('--ly', String(Math.sign(target.y - u.y) * 0.35));
+      el.classList.add('lunge');
+      await wait(160);
+      el.classList.remove('lunge');
+    } else {
+      const orb = h('span', { class: `orb el-${element}` }, h('i', {}), h('i', {}), h('i', {}));
+      layer.append(orb);
+      pos(orb, u.x, u.y);
+      void orb.offsetWidth;
+      orb.classList.add('fly');
+      pos(orb, target.x, target.y);
+      await wait(340);
+      orb.remove();
+    }
+  };
+
+  const animateAttack = async (u: Unit, target: Unit, power?: PowerMove) => {
     if (reducedMotion()) return;
     focus([u, target], 1.45, 350);
     await wait(250);
     const el = sprites.get(u.uid)!;
-    if (dist(u, target) > 1) {
+    if (power?.element && fancy) {
+      await castSpell(u, target, power.element);
+    } else if (dist(u, target) > 1) {
       const shot = h('span', { class: 'projectile' }, u.def.flying ? '🪶' : '➹');
       layer.append(shot);
       pos(shot, u.x, u.y);
@@ -375,9 +426,10 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       face(u, target.x - u.x);
       el.style.setProperty('--lx', String(Math.sign(target.x - u.x) * 0.35));
       el.style.setProperty('--ly', String(Math.sign(target.y - u.y) * 0.35));
+      if (power) el.classList.add('big');
       el.classList.add('lunge');
-      await wait(160);
-      el.classList.remove('lunge');
+      await wait(power ? 220 : 160);
+      el.classList.remove('lunge', 'big');
     }
     setTimeout(() => camReset(700), 900);
     const t = sprites.get(target.uid)!;
@@ -533,12 +585,12 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         store(save);
       }
       const powered = choice === 'power' && right;
-      await animateAttack(u, target);
+      await animateAttack(u, target, choice === 'power' ? u.def.power : undefined);
       const hits = resolveAttack(b, u, target, { power: choice === 'power', correct: right, hinted });
       say(choice === 'power'
         ? `${u.def.name} uses ${u.def.power.name}${powered ? ' at FULL POWER' : ''}!`
         : `${u.def.name} attacks ${target.def.name}.`);
-      burst(target, u.def.power.effect, powered);
+      burst(target, u.def.power.effect, powered, choice === 'power' ? u.def.power.element : undefined);
       showHits(hits, powered);
       xp[u.key!] += XP.ko * hits.filter((r) => r.kind === 'damage' && r.target.hp <= 0 && r.target.team === 'enemy').length;
       if (powered) await wait(350);

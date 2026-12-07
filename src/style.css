@@ -555,7 +555,7 @@ td.high { color: #9be37a; font-weight: 700; }
 .unit.walking .sprite .legs-near { animation: step .21s ease-in-out infinite alternate; }
 .unit.walking .sprite .legs-far { animation: step .21s ease-in-out infinite alternate-reverse; }
 .unit.walking .sprite .wing { animation: flap .25s ease-in-out infinite; }
-.unit.walking .sprite { animation: hop .21s ease-in-out infinite alternate; }
+.unit.walking .sprite { animation: bhop .21s ease-in-out infinite alternate; }
 .unit.lunge .sprite .head { animation: none; transform: translateX(10%) rotate(6deg); }
 .unit.lunge .sprite .arm { transform-origin: 20% 80%; transform: rotate(35deg); }
 .unit.hit .sprite { animation: hurt .35s ease-out; }
@@ -566,7 +566,7 @@ td.high { color: #9be37a; font-weight: 700; }
 @keyframes wag { 50% { transform: rotate(10deg); } }
 @keyframes flap { 50% { transform: rotate(-14deg) scaleY(.9); } }
 @keyframes step { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
-@keyframes hop { to { translate: 0 -5%; } }
+@keyframes bhop { to { translate: 0 -5%; } }
 @keyframes hurt { 30% { translate: -6% 0; } 60% { translate: 5% 0; } }
 @keyframes dizzy { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sprite *, .sprite { animation: none !important; } }
@@ -687,8 +687,8 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 @keyframes rune { 50% { stroke: #c8f0ff; filter: drop-shadow(0 0 4px #6fd0ff); } }
 .ow-boat { animation: boat 3s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
 @keyframes boat { 50% { transform: translateY(3px) rotate(2deg); } }
-.ow-fall-lines { animation: fall .6s linear infinite; }
-@keyframes fall { to { stroke-dashoffset: -22; } }
+.ow-fall-lines { animation: owfall .6s linear infinite; }
+@keyframes owfall { to { stroke-dashoffset: -22; } }
 .ow-bolt { animation: bolt 3s steps(1) infinite; }
 @keyframes bolt { 0%, 88% { opacity: 0; } 90%, 94% { opacity: 1; } 96% { opacity: 0; } 98% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ow-foam, .ow-waves, .ow-sails, .ow-flag, .ow-rune, .ow-boat, .ow-fall-lines { animation: none; } }
@@ -738,8 +738,8 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 .ow-flock .b { position: absolute; width: calc(var(--ot) * .34); left: calc(var(--i) * var(--ot) * .32); }
 .ow-flock .b:nth-child(2) { top: calc(var(--ot) * .25); }
 .ow-flock .b svg { width: 100%; display: block; overflow: visible; }
-.ow-flock .flap { transform-box: fill-box; transform-origin: center; animation: flap .35s ease-in-out infinite alternate; }
-@keyframes flap { to { transform: scaleY(-.6); } }
+.ow-flock .flap { transform-box: fill-box; transform-origin: center; animation: owflap .35s ease-in-out infinite alternate; }
+@keyframes owflap { to { transform: scaleY(-.6); } }
 .ow-fall { position: absolute; top: -5%; width: 10px; height: 8px; background: var(--c); pointer-events: none; z-index: 4;
   border-radius: 80% 0 80% 0; animation: fall-down var(--d) linear var(--dl) infinite; opacity: .9; }
 .ow-fall.leaf { width: 12px; height: 9px; }
@@ -786,3 +786,54 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 .job .mastery { color: #ffd98a; }
 .team-scene .note { color: var(--gold); font-weight: 700; }
 .ow-head .team-open { margin-left: auto; }
+
+/* ===== Spells and job moves ===== */
+.el-fire { --ec: #ffd27a; --eg: #ff5a1a; }
+.el-thunder { --ec: #fffbd0; --eg: #ffd400; }
+.el-nature { --ec: #c8ffb0; --eg: #3ddc84; }
+.el-spirit { --ec: #e6e0ff; --eg: #8c7bff; }
+.el-light { --ec: #ffffff; --eg: #fff08a; }
+.el-shadow { --ec: #d8d0ee; --eg: #6a5a8a; }
+.fx[class*="el-"] { --fxc: var(--ec); --fxg: var(--eg); }
+.mcircle, .orb, .skystrike, .vines, .smoke {
+  position: absolute; left: 0; top: 0; width: var(--tile); height: var(--tile); pointer-events: none; z-index: 190 !important;
+  transform: translate(calc(var(--px) * 1px - 50%), calc(var(--py) * 1px - 90%)) scale(var(--ps));
+}
+.mcircle i { position: absolute; left: 50%; top: 100%; width: 120%; height: 44%; translate: -50% -50%; border-radius: 50%;
+  border: 3px dashed var(--ec); box-shadow: 0 0 14px 3px var(--eg), inset 0 0 12px var(--eg); animation: mspin 1s linear infinite, mgrow .3s ease-out; }
+.mcircle b { position: absolute; left: 50%; top: 100%; width: 80%; height: 28%; translate: -50% -50%; border-radius: 50%;
+  border: 2px solid var(--ec); opacity: .8; animation: mspin 1.4s linear infinite reverse; }
+.mcircle.done { opacity: 0; transition: opacity .35s; }
+@keyframes mspin { to { rotate: 360deg; } }
+@keyframes mgrow { from { scale: 0; } }
+.unit.casting .sprite { filter: drop-shadow(0 0 6px var(--cast, #b98cff)) drop-shadow(0 0 12px var(--cast, #b98cff)); animation: castlift .52s ease-in-out; }
+.unit.casting .sprite .arm { transform-origin: 20% 80%; transform: rotate(-45deg); }
+@keyframes castlift { 50% { translate: 0 -10%; } }
+.orb i { position: absolute; left: 50%; top: 45%; width: 34%; height: 34%; translate: -50% -50%; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 20%, var(--ec) 35%, var(--eg) 70%, transparent 72%); box-shadow: 0 0 18px 6px var(--eg); }
+.orb i:nth-child(2) { width: 18%; height: 18%; left: 30%; top: 50%; opacity: .7; }
+.orb i:nth-child(3) { width: 12%; height: 12%; left: 18%; top: 52%; opacity: .45; }
+.orb.fly { transition: transform .34s cubic-bezier(.4, 0, .7, 1); }
+.orb.el-spirit i:first-child { border-radius: 50% 50% 45% 45%; animation: wisp .2s ease-in-out infinite alternate; }
+@keyframes wisp { to { scale: 1.15 .9; } }
+.skystrike i { position: absolute; left: 50%; bottom: 10%; width: 40%; height: 700%; translate: -50% 0; transform-origin: bottom;
+  background: linear-gradient(to top, #fff, var(--ec) 30%, var(--eg) 70%, transparent);
+  box-shadow: 0 0 22px 8px var(--eg); animation: strike .4s ease-out forwards; }
+.skystrike.el-thunder i { width: 26%; clip-path: polygon(40% 0, 70% 0, 52% 40%, 80% 40%, 30% 100%, 44% 55%, 18% 55%); box-shadow: none;
+  filter: drop-shadow(0 0 8px var(--eg)); }
+@keyframes strike { 0% { scale: 1 0; opacity: 1; } 30% { scale: 1 1; } 100% { opacity: 0; } }
+.vines i { position: absolute; bottom: 12%; left: calc(18% + var(--k) * 15%); width: 9%; height: 70%; transform-origin: bottom;
+  background: linear-gradient(#7ad44a, #2f8a3a); border-radius: 50% 50% 20% 20%; border: 2px solid #1d4a22;
+  animation: vine .5s ease-out forwards; animation-delay: calc(var(--k) * 40ms); scale: 1 0; rotate: calc((var(--k) - 2) * 12deg); }
+@keyframes vine { 60% { scale: 1 1.1; } 100% { scale: 1 1; opacity: .2; } }
+.smoke i { position: absolute; left: 50%; top: 60%; width: 50%; height: 40%; translate: -50% -50%; border-radius: 50%;
+  background: radial-gradient(circle, #e8e4f0, #8a80a0 70%, transparent 72%); animation: smoke .6s ease-out forwards; }
+.smoke i:nth-child(2) { left: 30%; animation-delay: 60ms; } .smoke i:nth-child(3) { left: 70%; animation-delay: 120ms; }
+@keyframes smoke { from { scale: .3; opacity: 1; } to { scale: 1.8; opacity: 0; } }
+.unit.vanish { opacity: .15; transition: opacity .15s; }
+.unit.lunge.big .sprite { filter: drop-shadow(0 0 8px #ffd36b); }
+.unit.magic .emoji.has-art::after { content: '✦'; position: absolute; left: 50%; top: 30%; font-size: 12px; color: #d8c8ff;
+  text-shadow: 0 0 6px #9b7bff; animation: sparkle-orbit 3s linear infinite; pointer-events: none; }
+@keyframes sparkle-orbit { from { transform: rotate(0) translateX(28px) rotate(0); } to { transform: rotate(360deg) translateX(28px) rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) { .unit.magic .emoji.has-art::after { animation: none; } }
+.unit.magic .emoji.has-art { position: relative; }

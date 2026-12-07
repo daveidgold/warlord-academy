@@ -75,6 +75,36 @@ const eye = (x: number, y: number, r = 4.2, angry = false) =>
   `<circle cx="${x + r * 0.45}" cy="${y - r * 0.3}" r="${r * 0.22}" fill="#fff"/>` +
   (angry ? `<path d="M${x - r - 1} ${y - r - 2} L${x + r + 1} ${y - r + 1.5}" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>` : '');
 
+/** Job outfit drawn on the head: hats, crowns, helmets and scarves. */
+let curJob = '';
+function jobGear(job: string, hx: number, hy: number, hr: number): string {
+  const top = hy - hr;
+  if (job === 'mystic' || job === 'mage' || job === 'sage') {
+    const c = job === 'sage' ? '#3fa0d8' : job === 'mage' ? '#5a2ea6' : '#2e3a8a';
+    const band = job === 'sage' ? '#ffe24a' : '#f2c230';
+    return `<g class="hat"><path d="M${hx - hr - 3} ${top + 6} Q ${hx} ${top + 1} ${hx + hr + 3} ${top + 6} L ${hx + 6} ${top - hr * 1.6} Q ${hx + 14} ${top - hr * 1.9} ${hx + 18} ${top - hr * 1.5} Q ${hx + 8} ${top - hr * 1.5} ${hx + 4} ${top - hr * 1.2} Z" ${o(c)}/>` +
+      `<path d="M${hx - hr} ${top + 4} Q ${hx} ${top - 1} ${hx + hr} ${top + 4}" fill="none" stroke="${band}" stroke-width="3"/>` +
+      (job === 'sage' ? `<path d="M${hx + 1} ${top - 14} l-4 7 h5 l-3 7" fill="none" stroke="${band}" stroke-width="2.4" stroke-linejoin="round"/>`
+        : `<path d="M${hx} ${top - 10} l1.5 3 3 .4 -2.2 2 .6 3 -2.9 -1.5 -2.9 1.5 .6 -3 -2.2 -2 3 -.4z" fill="${band}"/>`) + '</g>';
+  }
+  if (job === 'druid') {
+    return `<g class="hat">${[-1, -0.5, 0, 0.5, 1].map((k) => {
+      const x = hx + k * hr * 0.9, y = top + 3 + Math.abs(k) * 4;
+      return `<path d="M${x} ${y} q ${-5 + k * 2} -8 ${k * 3} -12 q ${6 + k * 2} 5 ${-k * 3} 12 z" ${o('#5fae3a', 'stroke-width="2"')}/>`;
+    }).join('')}<circle cx="${hx + hr * 0.2}" cy="${top + 1}" r="3" fill="#ff7aa8" stroke="${INK}" stroke-width="1.5"/></g>`;
+  }
+  if (job === 'shield') {
+    return `<g class="hat"><path d="M${hx - hr - 1} ${hy - 2} A ${hr + 1} ${hr + 1} 0 0 1 ${hx + hr + 1} ${hy - 2} Z" ${o('#9aa3ad')}/>` +
+      `<path d="M${hx - hr - 1} ${hy - 2} H ${hx + hr + 1}" stroke="#6b737c" stroke-width="3"/><path d="M${hx} ${top - 1} q 3 -9 11 -10" fill="none" stroke="#3f6fb6" stroke-width="5" stroke-linecap="round"/></g>`;
+  }
+  if (job === 'swift') {
+    const ny = hy + hr * 0.85;
+    return `<g class="scarf"><path d="M${hx - hr * 0.8} ${ny - 3} Q ${hx} ${ny + 4} ${hx + hr * 0.8} ${ny - 3} L ${hx + hr * 0.8} ${ny + 3} Q ${hx} ${ny + 10} ${hx - hr * 0.8} ${ny + 3} Z" ${o('#e8384a', 'stroke-width="2"')}/>` +
+      `<path d="M${hx - hr * 0.7} ${ny + 1} q -10 2 -18 -4 l 2 7 q 8 4 16 1 z" ${o('#e8384a', 'stroke-width="2"')}/></g>`;
+  }
+  return '';
+}
+
 function quad(q: Quad): string {
   const [bw, bh] = q.body ?? [26, 16];
   const lf = q.leg ?? 1;
@@ -150,6 +180,7 @@ function quad(q: Quad): string {
   hd += eye(hx + hr * 0.3, hy - hr * 0.2, Math.max(3.4, hr * 0.33), angry);
   if (ex.has('helmet')) hd += `<path d="M${hx - hr - 1} ${hy - 2} A ${hr + 1} ${hr + 1} 0 0 1 ${hx + hr + 1} ${hy - 2} Z" ${o('#9aa3ad')}/><path d="M${hx - 2} ${hy - hr - 1} q 2 -10 10 -10" fill="none" stroke="#c0302a" stroke-width="5" stroke-linecap="round"/>`;
   if (ex.has('crown')) hd += `<path d="M${hx - 9} ${hy - hr + 2} l2 -10 l4 6 l3 -8 l3 8 l4 -6 l2 10 Z" ${o('#f2c230', 'stroke-width="2"')}/>`;
+  hd += jobGear(curJob, hx, hy, hr);
   s += `<g class="head">${hd}</g>`;
   return s;
 }
@@ -177,6 +208,7 @@ function bird(b: Bird): string {
     hd += `<path d="M${cx + 18} ${cy - 30} Q ${cx + 32} ${cy - 28} ${cx + 28} ${cy - 18} Q ${cx + 24} ${cy - 22} ${cx + 18} ${cy - 21} Z" ${o(b.beak)}/>`;
     hd += eye(cx + 12, cy - 29, 3.8, b.fur === '#2b2b3a' || b.belly === '#f2f0ea');
   }
+  hd += b.owl ? jobGear(curJob, cx + 1, cy - 24, 17) : jobGear(curJob, cx + 8, cy - 26, 13);
   s += `<g class="head">${hd}</g>`;
   return s;
 }
@@ -218,6 +250,7 @@ function biped(p: Biped): string {
     hd += eye(cx + 2, hy - 1, 3.4) + eye(cx + 10, hy - 1, 3.4);
     if (!p.mask) hd += `<path d="M${cx + 3} ${hy + 7} q 4 3 8 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/><circle cx="${cx - 3}" cy="${hy + 5}" r="2.6" fill="#f29a8a" opacity=".7"/>`;
   }
+  hd += jobGear(curJob, cx + 1, hy, p.monkey ? hr + 2 : hr);
   s += `<g class="head">${hd}</g>`;
   return s;
 }
@@ -243,7 +276,7 @@ function other(x: Other): string {
   // tortoise
   return `<g class="legs-far"><rect x="56" y="76" width="9" height="16" rx="4" ${o(x.fur)}/><rect x="28" y="76" width="9" height="16" rx="4" ${o(x.fur)}/></g>` +
     `<g class="tail"><path d="M18 80 l-6 2 l6 3" ${o(x.fur, 'stroke-width="2"')}/></g>` +
-    `<g class="head"><ellipse cx="80" cy="68" rx="11" ry="9" ${o(x.fur)}/>${eye(83, 65, 3.4)}<path d="M84 72 q 3 2 6 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></g>` +
+    `<g class="head"><ellipse cx="80" cy="68" rx="11" ry="9" ${o(x.fur)}/>${eye(83, 65, 3.4)}${jobGear(curJob, 80, 66, 10)}<path d="M84 72 q 3 2 6 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></g>` +
     `<g class="body"><path d="M14 82 Q 18 44 48 44 Q 78 44 80 82 Z" ${o(x.belly)}/>` +
     `<path d="M48 48 l-10 10 l10 10 l10 -10 Z M28 62 l10 -4 M68 62 l-10 -4 M22 78 l12 -10 M74 78 l-12 -10 M48 68 v12" fill="none" stroke="${x.dark}" stroke-width="2.6" stroke-linejoin="round"/>` +
     `<path d="M12 82 H 84" stroke="${INK}" stroke-width="5" stroke-linecap="round"/></g>` +
@@ -254,13 +287,15 @@ const cache = new Map<string, string>();
 
 /** SVG markup for a character, or '' if we have no art for it (falls back to emoji). */
 export function spriteSvg(id: string, opts: { role?: string; job?: string; grown?: boolean } = {}): string {
-  const key = `${id}|${opts.role ?? ''}|${opts.grown ? 1 : 0}`;
+  const key = `${id}|${opts.role ?? ''}|${opts.job ?? ''}|${opts.grown ? 1 : 0}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   const spec: Spec | undefined = id === 'hero' ? heroSpec(opts.role ?? 'squire', !!opts.grown) : SPECS[id];
   let out = '';
   if (spec) {
+    curJob = opts.job ?? (id === 'hero' ? opts.role ?? '' : '');
     const inner = spec.kind === 'quad' ? quad(spec) : spec.kind === 'bird' ? bird(spec) : spec.kind === 'biped' ? biped(spec) : other(spec);
+    curJob = '';
     out = `<svg class="sprite k-${spec.kind}" viewBox="0 0 100 100" aria-hidden="true">${inner}</svg>`;
   }
   cache.set(key, out);
