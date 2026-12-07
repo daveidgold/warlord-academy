@@ -7,7 +7,8 @@ import { STUDY_GAIN, activeTeam, addTeamMp, getMp, mpMax, teamFull, teamIds } fr
 import { heroEmoji } from '../growth';
 import { pickFor, recordFor } from '../parent';
 import { historyQuestion } from '../questions/history';
-import { reducedMotion } from '../settings';
+import { reducedMotion, settings } from '../settings';
+import { groundSvg, poiArt, propsFor } from '../art/world';
 import { sfx } from '../sfx';
 import { Save, store } from '../state';
 import { dialogue, h, modal, mount, setHeroName, wait } from '../ui';
@@ -19,7 +20,8 @@ import { hud, isOpen, nextHint, visit, worldMapReturn } from './screens';
 // Stable pseudo-random per tile, for natural-looking variety.
 const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
 
-function tileView(def: OverworldDef, x: number, y: number): HTMLElement {
+function tileView(def: OverworldDef, x: number, y: number, fancy = false): HTMLElement {
+  if (fancy) return h('div', { class: 'ow-tile' });
   const OVERWORLD = def.map;
   const th = def.theme;
   const c = OVERWORLD[y][x];
@@ -73,12 +75,27 @@ export function overworld(s: Save): void {
   const pos = { ...(s.posBy?.[def.country] ?? def.start) };
   const W = OVERWORLD[0].length, H = OVERWORLD.length;
 
-  const world = h('div', { class: 'ow-world', style: `--cols:${W};--rows:${H}` });
+  const fancy = settings().graphics !== 'simple';
+  const world = h('div', { class: `ow-world${fancy ? ' fancy' : ''}`, style: `--cols:${W};--rows:${H}` });
+  if (fancy) world.append(h('div', { class: 'ow-ground-wrap', html: groundSvg({ map: OVERWORLD, land: def.country, pois: POIS }) }));
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const t = tileView(def, x, y);
+    const t = tileView(def, x, y, fancy);
     t.dataset.x = String(x);
     t.dataset.y = String(y);
     world.append(t);
+  }
+  if (fancy) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const c = OVERWORLD[y][x];
+      const free = !poiAt(x, y) && !(x === def.start.x && y === def.start.y);
+      for (const pr of propsFor(def.country, c, x, y, OVERWORLD, free)) {
+        world.append(h('div', {
+          class: `ow-prop${pr.cls ? ' ' + pr.cls : ''}`,
+          style: `--x:${x};--y:${y};--w:${pr.w};--h:${pr.h};--dx:${pr.dx.toFixed(3)};--dy:${pr.dy.toFixed(3)};z-index:${Math.round((y + 1 + pr.dy) * 10)}`,
+          html: pr.svg,
+        }));
+      }
+    }
   }
   const place = (el: HTMLElement, x: number, y: number) => {
     el.style.setProperty('--x', String(x));
@@ -88,10 +105,18 @@ export function overworld(s: Save): void {
     const wp = placeById(p.place);
     const locked = wp ? !isOpen(s, wp) : false;
     const done = (p.kind === 'battle' && s.cleared.includes(p.place!)) || (p.kind === 'chest' && !!s.opened?.includes(p.id));
-    const el = h('div', { class: `ow-poi k-${p.kind}${locked ? ' locked' : ''}${done ? ' done' : ''}${p.kind === 'battle' && !locked && !done ? ' danger' : ''}` },
-      h('span', { class: 'ow-poi-icon' }, poiIcon(s, p)),
-      h('span', { class: 'ow-poi-label' }, (p.kind === 'chest' && done ? 'Opened' : p.name) + (locked ? ' 🔒' : done ? ' ✓' : '')));
+    const art = fancy ? poiArt(def.country, p, { done }) : null;
+    const labelText = (p.kind === 'chest' && done ? 'Opened' : p.name) + (locked ? ' 🔒' : done ? ' ✓' : '');
+    const el = h('div', { class: `ow-poi k-${p.kind}${art ? ' art' : ''}${locked ? ' locked' : ''}${done ? ' done' : ''}${p.kind === 'battle' && !locked && !done ? ' danger' : ''}` },
+      art ? h('span', { class: 'ow-poi-icon', style: `--aw:${art.w};--ah:${art.h}`, html: art.svg }) : h('span', { class: 'ow-poi-icon' }, poiIcon(s, p)),
+      fancy ? '' : h('span', { class: 'ow-poi-label' }, labelText));
+    if (fancy) {
+      const lab = h('div', { class: 'ow-label' + (done ? ' done' : '') }, h('span', {}, labelText));
+      place(lab, p.x, p.y);
+      world.append(lab);
+    }
     place(el, p.x, p.y);
+    if (fancy) el.style.zIndex = String((p.y + 1) * 10 + 1);
     world.append(el);
   }
   const team = activeTeam(s);
@@ -136,6 +161,10 @@ export function overworld(s: Save): void {
     place(player, pos.x, pos.y);
     place(partner, partnerPos.x, partnerPos.y);
     player.style.setProperty('--face', String(facing));
+    if (fancy) {
+      player.style.zIndex = String((pos.y + 1) * 10 + 3);
+      partner.style.zIndex = String((partnerPos.y + 1) * 10 + 2);
+    }
     camera();
   };
   // Place the camera instantly on first draw (no sliding in from the corner).
