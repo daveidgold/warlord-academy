@@ -1,4 +1,4 @@
-import { Question } from '../questions/types';
+import { Question, SUBJECTS } from '../questions/types';
 import { settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
 import { canSpeak, speak, stopSpeaking } from '../speech';
@@ -19,7 +19,8 @@ export function ask(q: Question, moveName: string): Promise<Answer> {
     let hinted = false;
     let finished = false;
     const right = q.choices[q.answer];
-    const tag = q.subject === 'math' ? '🔢 Math' : '📖 English';
+    const sub = SUBJECTS.find((x) => x.id === q.subject);
+    const tag = q.skill === 'history' ? '📜 History' : `${sub?.emoji ?? '📖'} ${sub?.name ?? 'English'}`;
     const feedback = h('div', { class: 'feedback' });
     const hintBox = h('div', { class: 'hint-box', hidden: true });
     const readAloud = () =>

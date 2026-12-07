@@ -1,4 +1,4 @@
-import { newProgress, Progress } from './questions/engine';
+import { ensureProgress, newProgress, Progress } from './questions/engine';
 
 export interface Supplies {
   wood: number;
@@ -22,6 +22,8 @@ export interface Save {
   country?: string; // land the player is in
   xp?: Record<string, number>; // XP by unit id
   heroRole?: string; // squire, archer, healer, ninja
+  parent?: import('./parent').ParentSettings; // parent corner settings and custom lists
+  log?: import('./parent').LogEntry[]; // recent answers for the parent report
   team?: string[]; // animals that go into battle (max 4); unset means the first 4 in party
   opened?: string[]; // chests already opened // one-time things like tutorialDone
   inventory?: Record<string, number>; // gear item id -> count in the bag
@@ -46,7 +48,9 @@ export function load(): Save | null {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as Save;
-    return s.version === 1 ? s : null;
+    if (s.version !== 1) return null;
+    s.progress = ensureProgress(s.progress);
+    return s;
   } catch {
     return null;
   }

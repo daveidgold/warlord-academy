@@ -5,7 +5,7 @@ import { ITEMS } from '../gear/items';
 import { ensureGear } from '../gear/gear';
 import { STUDY_GAIN, activeTeam, addTeamMp, getMp, mpMax, teamFull, teamIds } from '../mp';
 import { heroEmoji } from '../growth';
-import { nextQuestion, recordAnswer } from '../questions/engine';
+import { pickFor, recordFor } from '../parent';
 import { historyQuestion } from '../questions/history';
 import { reducedMotion } from '../settings';
 import { sfx } from '../sfx';
@@ -299,9 +299,9 @@ export function overworld(s: Save): void {
     await dialogue([{ who: 'Study Stone', text: `Answer my questions. Each right answer gives your whole team ${STUDY_GAIN} MP.` }], scene);
     let right = 0;
     for (let i = 0; i < 3 && !teamFull(s); i++) {
-      const q = scroll ? historyQuestion(Math.random, s.progress.english.level, s.country) : nextQuestion(Math.random, s.progress);
+      const q = scroll ? historyQuestion(Math.random, s.progress.english.level, s.country) : pickFor(Math.random, s, { history: false });
       const a = await ask(q, `Study Stone (${i + 1} of 3)`);
-      s.progress[q.subject] = recordAnswer(s.progress[q.subject], a.right);
+      recordFor(s, q, a.right);
       if (a.right) { right++; addTeamMp(s, STUDY_GAIN); }
       store(s);
     }

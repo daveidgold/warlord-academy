@@ -9,6 +9,7 @@ import { canSpeak, englishVoices, speak } from '../speech';
 import { runBattle } from './battle';
 import { gearScreen } from './gear';
 import { overworld } from './overworld';
+import { parentCorner } from './parent';
 import { LANDS, landOf } from '../data/countries';
 import {
   LevelUp, MAX_LEVEL, XP, heroEmoji, ROLES, VARIANTS, grantXp, levelFor, roleOf, roleUnlocked, variantOf, xpOf, xpToReach,
@@ -22,6 +23,7 @@ export function titleScreen(): void {
     h('p', { class: 'tag' }, 'Answer well. Strike hard. Free the lands.'),
     existing ? h('button', { class: 'primary big', onclick: () => worldMap(existing) }, `▶ Continue as ${existing.name}`) : null,
     h('button', { class: existing ? 'big' : 'primary big', onclick: () => newGame() }, '✨ New Game'),
+    existing ? h('button', { class: 'small parent-link', onclick: () => parentCorner(titleScreen) }, '👪 Parent corner') : null,
   ));
 }
 

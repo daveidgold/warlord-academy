@@ -6,8 +6,7 @@ import {
 import { Effect } from '../data/units';
 import { reducedMotion, settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
-import { recordAnswer } from '../questions/engine';
-import { pickQuestion } from '../questions/pick';
+import { pickFor, recordFor } from '../parent';
 import { Save, store } from '../state';
 import { h, mount, wait, dialogue } from '../ui';
 import { ask } from './question';
@@ -330,11 +329,11 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       ]);
       if (choice === 'wait') return;
       if (choice === 'focus') {
-        const q = pickQuestion(Math.random, save.progress, save.country);
+        const q = pickFor(Math.random, save);
         const { right } = await ask(q, 'Focus (+MP)');
         asked++;
         if (right) { correct++; xp[u.key!] += XP.correct; }
-        save.progress[q.subject] = recordAnswer(save.progress[q.subject], right);
+        recordFor(save, q, right);
         sfx.heal();
         gainMp(u, right ? FOCUS_GAIN.right : FOCUS_GAIN.wrong);
         say(`${u.def.name} focuses and gains MP.`);
@@ -375,11 +374,11 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         u.mp = (u.mp ?? 0) - POWER_COST;
         draw();
         sfx.power();
-        const q = pickQuestion(Math.random, save.progress, save.country);
+        const q = pickFor(Math.random, save);
         ({ right, hinted } = await ask(q, u.def.power.name));
         asked++;
         if (right) { correct++; xp[u.key!] += XP.correct; }
-        save.progress[q.subject] = recordAnswer(save.progress[q.subject], right);
+        recordFor(save, q, right);
         store(save);
       }
       const powered = choice === 'power' && right;
