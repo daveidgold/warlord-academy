@@ -87,14 +87,16 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const sprites = new Map<number, HTMLElement>();
   /** In the tilted view, units stand in a flat layer above the board, placed over their tile. */
   const layer = fancy ? h('div', { class: 'units-layer' }) : board;
-  const stage = h('div', { class: `stage${fancy ? ' tilt' : ''}` }, board, ...(fancy ? [layer] : []));
+  const cam = h('div', { class: 'cam' }, board, ...(fancy ? [layer] : []));
+  const stage = h('div', { class: `stage${fancy ? ' tilt' : ''}` }, cam);
+  let camScale = 1;
   const project = (fx: number, fy: number) => {
-    const sr = stage.getBoundingClientRect();
+    const sr = cam.getBoundingClientRect();
     const cx = Math.max(0, Math.min(b.w - 1, fx)), cy = Math.max(0, Math.min(b.h - 1, fy));
     const x0 = Math.floor(cx), y0 = Math.floor(cy), x1 = Math.min(b.w - 1, x0 + 1), y1 = Math.min(b.h - 1, y0 + 1);
     const c = (x: number, y: number) => {
       const r = tiles[y][x].getBoundingClientRect();
-      return { x: r.left + r.width / 2 - sr.left, y: r.top + r.height * 0.6 - sr.top, w: r.width, h: r.height };
+      return { x: (r.left + r.width / 2 - sr.left) / camScale, y: (r.top + r.height * 0.6 - sr.top) / camScale, w: r.width / camScale, h: r.height / camScale };
     };
     const tx = cx - x0, ty = cy - y0;
     const lerp = (p: ReturnType<typeof c>, q: ReturnType<typeof c>, t: number) =>
@@ -115,6 +117,44 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     el.style.zIndex = String(10 + Math.round(fy * 10));
   };
   if (fancy) addEventListener('resize', () => draw());
+
+  // ---------- camera ----------
+  const camOn = () => fancy && settings().camera !== false && !reducedMotion();
+  let userZoom = 1;
+  const setCam = (s: number, cx: number, cy: number, ms = 600) => {
+    const W = cam.offsetWidth, H = cam.offsetHeight;
+    const vw = stage.clientWidth, vh = stage.clientHeight;
+    let tx = vw / 2 - s * cx, ty = vh * 0.55 - s * cy;
+    tx = Math.min(0, Math.max(vw - s * W, tx));
+    ty = Math.min(0, Math.max(vh - s * H, ty));
+    if (s <= 1) { tx = 0; ty = 0; }
+    cam.style.transition = `transform ${ms}ms cubic-bezier(.3,.7,.3,1)`;
+    cam.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+    camScale = s;
+  };
+  /** Point the camera at some units. */
+  const focus = (units: Unit[], zoom = 1.3, ms = 600) => {
+    if (!camOn()) return;
+    const ps = units.map((u) => project(u.x, u.y));
+    const cx = ps.reduce((t, p) => t + p.x, 0) / ps.length, cy = ps.reduce((t, p) => t + p.y, 0) / ps.length;
+    setCam(Math.max(1, zoom * userZoom), cx, cy - 20, ms);
+  };
+  const camReset = (ms = 600) => { if (fancy) setCam(userZoom, cam.offsetWidth / 2, cam.offsetHeight / 2, ms); };
+  if (fancy) {
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      userZoom = Math.max(1, Math.min(2, userZoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+      camReset(200);
+    }, { passive: false });
+    let pinch = 0;
+    stage.addEventListener('touchmove', (e) => {
+      if (e.touches.length !== 2) return;
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (pinch) { userZoom = Math.max(1, Math.min(2, userZoom * (d / pinch))); camReset(0); }
+      pinch = d;
+    }, { passive: true });
+    stage.addEventListener('touchend', () => { pinch = 0; });
+  }
   const addSprite = (u: Unit) => {
     const el = h('div', { class: `unit ${u.team}` },
       h('span', { class: 'ushadow' }),
@@ -150,6 +190,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const em = el.querySelector('.emoji') as HTMLElement;
       if (artFor(u)) em.innerHTML = artFor(u); else em.textContent = u.def.emoji;
       el.classList.add('phase2');
+      if (fancy) { fx(u, 'phase', true); stage.classList.add('flash', 'shake', 'storm'); setTimeout(() => stage.classList.remove('flash', 'shake'), 500); }
       for (const sm of ph.summon) {
         if (b.units.some((o) => o.hp > 0 && o.x === sm.x && o.y === sm.y)) continue;
         const nu = make(ENEMIES[sm.id], 'enemy', sm.x, sm.y);
@@ -210,21 +251,40 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     setTimeout(() => f.remove(), 1000);
   };
   const BURST: Record<Effect, string> = { none: '💥', stun: '💫', area: '🐾', heal: '💚', pierce: '🌀' };
+  /** Particle effects in the 3D view; the old emoji burst in simple mode. */
+  const fx = (u: Unit, effect: Effect | 'hit' | 'phase', powered: boolean) => {
+    const box = h('span', { class: `fx fx-${effect}${powered ? ' big' : ''}` });
+    const n = effect === 'heal' ? 10 : effect === 'phase' ? 18 : powered ? 14 : 8;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
+      const r = (powered ? 1.4 : 0.95) * (0.6 + Math.random() * 0.6);
+      const p = h('i', {});
+      p.style.setProperty('--dx', (Math.cos(a) * r).toFixed(2));
+      p.style.setProperty('--dy', (Math.sin(a) * r * 0.7).toFixed(2));
+      p.style.setProperty('--d', `${Math.round(Math.random() * 120)}ms`);
+      box.append(p);
+    }
+    box.append(h('b', { class: 'ring' }), h('b', { class: 'glow' }), h('b', { class: 'star' }));
+    if (effect === 'stun') for (let i = 0; i < 3; i++) box.append(h('em', { style: `--k:${i}` }, '★'));
+    layer.append(box);
+    pos(box, u.x, u.y);
+    setTimeout(() => box.remove(), 1100);
+  };
   const burst = (u: Unit, effect: Effect, powered: boolean) => {
+    if (fancy) fx(u, powered ? effect : 'hit', powered);
     const el = h('span', { class: `burst${powered ? ' powered' : ''}` }, powered ? BURST[effect] : '💥');
-    layer.append(el);
-    pos(el, u.x, u.y);
-    setTimeout(() => el.remove(), 700);
+    if (!fancy) { layer.append(el); pos(el, u.x, u.y); setTimeout(() => el.remove(), 700); }
     if (powered && !reducedMotion()) {
-      board.classList.add('shake', 'flash');
-      setTimeout(() => board.classList.remove('shake', 'flash'), 450);
+      (fancy ? stage : board).classList.add('shake', 'flash');
+      setTimeout(() => (fancy ? stage : board).classList.remove('shake', 'flash'), 450);
     }
   };
   const showHits = (hits: HitResult[], powered = false) => {
     if (hits.some((r) => r.kind === 'heal')) sfx.heal();
     if (hits.some((r) => r.kind === 'damage')) (powered ? sfx.bigHit : sfx.hit)();
     for (const r of hits) {
-      float(r.target, (r.kind === 'heal' ? '+' : '-') + r.amount, r.kind);
+      float(r.target, (r.kind === 'heal' ? '+' : '-') + r.amount, r.kind + (powered ? ' crit' : ''));
+      if (fancy && r.kind === 'heal') fx(r.target, 'heal', false);
       sprites.get(r.target.uid)!.classList.add(r.kind === 'heal' ? 'healed' : 'hit');
       setTimeout(() => sprites.get(r.target.uid)!.classList.remove('hit', 'healed'), 400);
       if (r.kind === 'damage' && r.target.hp <= 0) say(`${r.target.def.name} is out!`);
@@ -286,6 +346,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   // ---------- attack animations ----------
   const animateAttack = async (u: Unit, target: Unit) => {
     if (reducedMotion()) return;
+    focus([u, target], 1.45, 350);
+    await wait(250);
     const el = sprites.get(u.uid)!;
     if (dist(u, target) > 1) {
       const shot = h('span', { class: 'projectile' }, u.def.flying ? '🪶' : '➹');
@@ -305,6 +367,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       await wait(160);
       el.classList.remove('lunge');
     }
+    setTimeout(() => camReset(700), 900);
     const t = sprites.get(target.uid)!;
     t.style.setProperty('--kx', String(Math.sign(target.x - u.x) * 0.12));
     t.style.setProperty('--ky', String(Math.sign(target.y - u.y) * 0.12));
@@ -358,6 +421,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
 
   // ---------- turns ----------
   async function allyTurn(u: Unit, fresh = true) {
+    if (fresh) camReset(); // keep the whole board in view while the kid picks a square
     const sp = special(u);
     if (fresh && sp?.kind === 'regen' && u.hp < u.maxHp) {
       const amt = Math.min(3, u.maxHp - u.hp);
@@ -456,6 +520,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
 
   async function enemyTurn(u: Unit) {
     const plan = planEnemyTurn(b, u, settings().aiLevel);
+    focus([u], 1.25);
     tiles[u.y][u.x].classList.add('active');
     await wait(300);
     if (plan.move.x !== u.x || plan.move.y !== u.y) sfx.step();
@@ -482,6 +547,12 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   }
 
   draw();
+  if (camOn()) {
+    // Intro sweep: look at the enemies, then come back to the team.
+    const foes = b.units.filter((u) => u.team === 'enemy');
+    focus(foes, 1.5, 0);
+    setTimeout(() => camReset(1600), 900);
+  }
   await dialogue(def.intro, screen);
 
   while (!outcome(b)) {

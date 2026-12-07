@@ -247,7 +247,10 @@ function settingsCard(rerender: () => void): HTMLElement {
     h('p', { class: 'sub' }, settings().graphics === 'simple' ? 'Simple: flat board, best for older devices.' : '3D: tilted battlefield with animated cartoon animals.'),
     h('div', { class: 'row' },
       h('button', { class: settings().graphics !== 'simple' ? 'primary' : '', onclick: () => { setSetting('graphics', 'fancy'); rerender(); } }, '3D'),
-      h('button', { class: settings().graphics === 'simple' ? 'primary' : '', onclick: () => { setSetting('graphics', 'simple'); rerender(); } }, 'Simple')));
+      h('button', { class: settings().graphics === 'simple' ? 'primary' : '', onclick: () => { setSetting('graphics', 'simple'); rerender(); } }, 'Simple')),
+    settings().graphics !== 'simple' ? h('label', { class: 'auto-read' },
+      h('input', { type: 'checkbox', ...(settings().camera !== false ? { checked: true } : {}), onchange: (e: Event) => setSetting('camera', (e.target as HTMLInputElement).checked) }),
+      ' Camera follows the action (scroll or pinch to zoom)') : '');
 }
 
 function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
