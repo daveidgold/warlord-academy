@@ -1,4 +1,12 @@
-export type Subject = 'math' | 'english';
+export type Subject = 'math' | 'english' | 'science' | 'nutrition' | 'custom';
+
+export const SUBJECTS: { id: Subject; name: string; emoji: string }[] = [
+  { id: 'math', name: 'Math', emoji: '🔢' },
+  { id: 'english', name: 'English', emoji: '📖' },
+  { id: 'science', name: 'Science', emoji: '🔬' },
+  { id: 'nutrition', name: 'Healthy eating', emoji: '🥕' },
+  { id: 'custom', name: 'My lists', emoji: '📝' },
+];
 
 export interface Question {
   subject: Subject;
@@ -12,6 +20,8 @@ export interface Question {
   explain: string;
   /** Strategy tip that helps without giving the answer away. */
   hint?: string;
+  /** Skill name for the parent progress report, like "addition" or "nouns". */
+  skill?: string;
 }
 
 /** Random source so tests can be deterministic. Returns [0, 1). */

@@ -12,10 +12,22 @@ export interface SkillTrack {
 
 export type Progress = Record<Subject, SkillTrack>;
 
+const track = (level: number): SkillTrack => ({ level, streak: 0, misses: 0, correct: 0, answered: 0 });
+
 export const newProgress = (startLevel = 2): Progress => ({
-  math: { level: startLevel, streak: 0, misses: 0, correct: 0, answered: 0 },
-  english: { level: startLevel, streak: 0, misses: 0, correct: 0, answered: 0 },
+  math: track(startLevel),
+  english: track(startLevel),
+  science: track(startLevel),
+  nutrition: track(startLevel),
+  custom: track(startLevel),
 });
+
+/** Older saves only track math and English: fill in the rest. */
+export function ensureProgress(p: Partial<Progress>): Progress {
+  const start = p.math?.level ?? 2;
+  const out = { ...newProgress(start), ...p } as Progress;
+  return out;
+}
 
 export function nextQuestion(rng: Rng, progress: Progress, subject?: Subject): Question {
   const s: Subject = subject ?? (rng() < 0.5 ? 'math' : 'english');
