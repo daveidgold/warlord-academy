@@ -857,3 +857,21 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 .float.side { color: #ffd36b; font-size: .95rem; }
 .actions button.guard { background: #2b4a6a; }
 .actions button.act-first { background: #6a3a2b; }
+
+/* ===== Raised ground ===== */
+.board { --lift: 26px; }
+.board.tilt .tile.lift { transform: translateZ(calc(var(--h) * var(--lift))); }
+.board.tilt .tile.hill.lift { background: radial-gradient(ellipse at 50% 40%, #b9c97a 0 40%, #93a457 75%); }
+.board.tilt .tile.hill::after { display: none; }
+.board.tilt .tile .wall { position: absolute; pointer-events: none; background: linear-gradient(#8a7a5a, #5e5038); box-shadow: inset 0 0 0 1px #0002; }
+.board.tilt .tile .wall.s { left: 0; right: 0; top: 100%; height: calc(var(--d) * var(--lift)); transform-origin: top; transform: rotateX(-90deg); }
+.board.tilt .tile .wall.n { left: 0; right: 0; bottom: 100%; height: calc(var(--d) * var(--lift)); transform-origin: bottom; transform: rotateX(90deg); }
+.board.tilt .tile .wall.e { top: 0; bottom: 0; left: 100%; width: calc(var(--d) * var(--lift)); transform-origin: left; transform: rotateY(90deg); }
+.board.tilt .tile .wall.w { top: 0; bottom: 0; right: 100%; width: calc(var(--d) * var(--lift)); transform-origin: right; transform: rotateY(-90deg); }
+.board.tilt .tile.grass .wall, .board.tilt .tile.cover .wall { background: linear-gradient(#7a6a48 0 18%, #6a5a3c 18%, #4e4230); }
+.board.theme-isles.tilt .tile .wall { background: linear-gradient(#6a7a5a 0 18%, #5a5a4c 18%, #44443a); }
+.board.theme-aurelia.tilt .tile .wall, .board.theme-olympos.tilt .tile .wall { background: linear-gradient(#e8dcc0 0 14%, #cbbd9c 14%, #a8987a); }
+.board.tilt .tile.lift[data-h="1"] { box-shadow: inset 0 0 0 999px #ffffff12, inset 0 0 0 2px #ffffff30; }
+.board.tilt .tile.lift[data-h="2"] { box-shadow: inset 0 0 0 999px #ffffff22, inset 0 0 0 2px #ffffff40; }
+.board:not(.tilt) .tile[data-h="1"] { box-shadow: inset 0 0 0 3px #ffffff30, inset 0 -6px 0 #0003; }
+.board:not(.tilt) .tile[data-h="2"] { box-shadow: inset 0 0 0 4px #ffffff50, inset 0 -8px 0 #0004; filter: brightness(1.1); }

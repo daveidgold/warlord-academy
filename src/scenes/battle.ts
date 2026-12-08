@@ -1,7 +1,7 @@
 import { ENEMIES, UnitDef } from '../data/units';
 import { BattleDef, LOSE_LINES, PHASES } from '../data/world';
 import {
-  Battle, KO_TURNS, Unit, faceTowards, outcome, revivable, revive, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
+  Battle, KO_TURNS, Unit, faceTowards, genHeights, hashId, heightAt, outcome, revivable, revive, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
 } from '../battle/logic';
 import { Effect, Element, PowerMove } from '../data/units';
 import { reducedMotion, settings, setSetting } from '../settings';
@@ -45,6 +45,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       ...def.enemies.map((e) => make(ENEMIES[e.id], 'enemy', e.x, e.y)),
     ],
   };
+  b.hts = genHeights(def.map, hashId(def.id));
   allyIds.forEach((id, i) => {
     const u = b.units[i];
     u.key = id;
@@ -69,7 +70,13 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const cover = ({ isles: '🎋', aurelia: '🏛️', olympos: '🫒' } as Record<string, string>)[def.theme ?? ''] ?? '🌿';
       const tree = def.theme === 'aurelia' || def.theme === 'olympos' ? '🌳' : '🌲';
       const deco = t === 'T' ? tree : t === 'R' ? '🪨' : t === 'f' ? cover : t === '^' ? '⛰️' : '';
-      const tile = h('div', { class: `tile ${cls}`, 'data-x': x, 'data-y': y }, deco ? h('span', { class: 'deco' }, deco) : '');
+      const hh = b.hts![y][x];
+      const tile = h('div', { class: `tile ${cls}${hh ? ' lift' : ''}`, 'data-x': x, 'data-y': y, 'data-h': hh, style: `--h:${hh}` }, deco ? h('span', { class: 'deco' }, deco) : '');
+      // Cliff walls where the neighbour is lower, so raised ground looks like blocks.
+      if (hh && fancy) for (const [side, dx, dy] of [['s', 0, 1], ['e', 1, 0], ['w', -1, 0], ['n', 0, -1]] as const) {
+        const nh = b.hts![y + dy]?.[x + dx] ?? 0;
+        if (nh < hh) tile.append(h('span', { class: `wall ${side}`, style: `--d:${hh - nh}` }));
+      }
       tiles[y].push(tile);
       board.append(tile);
     }
@@ -318,6 +325,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       u.team === 'ally' ? h('div', { class: 'sub' }, `⚡ ${u.def.power.name}: ${u.def.power.desc}`) : '',
       special(u) ? h('div', { class: 'sub special' }, `🌟 ${special(u)!.name}: ${special(u)!.desc}`) : '',
       terrainNote(b.map[u.y][u.x]) ? h('div', { class: 'terrain-note' }, `Standing on: ${terrainNote(b.map[u.y][u.x])}`) : '',
+      heightAt(b, u.x, u.y) ? h('div', { class: 'terrain-note' }, `⛰️ Height ${heightAt(b, u.x, u.y)}: hits harder on lower enemies${u.def.range > 1 && heightAt(b, u.x, u.y) >= 2 ? ', shoots 1 further' : ''}`) : '',
     );
   };
   const drawOrder = (list: Unit[], current: Unit) => {

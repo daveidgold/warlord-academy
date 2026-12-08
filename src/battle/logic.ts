@@ -28,6 +28,8 @@ export interface Unit {
 
 export interface Battle {
   map: string[];
+  /** Ground height per tile (0 to 3). Hills count as 2 when this is missing. */
+  hts?: number[][];
   units: Unit[];
   w: number;
   h: number;
@@ -59,12 +61,43 @@ export const tileAt = (b: Battle, x: number, y: number) => b.map[y]?.[x] ?? 'X';
 export const HILL_ATK = 2;
 export const COVER_DEF = 2;
 
-export const moveCost = (b: Battle, x: number, y: number, flying = false) =>
-  !flying && tileAt(b, x, y) === ',' ? 2 : 1;
+// ----- Height -----
+export const heightAt = (b: Battle, x: number, y: number): number =>
+  b.hts?.[y]?.[x] ?? (tileAt(b, x, y) === '^' ? 2 : 0);
+/** Walkers can climb one level at a time (it costs an extra move); two or more is too steep. */
+export const MAX_CLIMB = 1;
+
+/** Height map for a battle: hills are 2, their slopes 1, plus a few raised ledges. */
+export function genHeights(map: string[], seed: number): number[][] {
+  const H = map.length, W = map[0].length;
+  const at = (x: number, y: number) => map[y]?.[x] ?? 'X';
+  const flat = (c: string) => c !== '~' && c !== ',';
+  const hts: number[][] = map.map((row) => [...row].map((c) => (c === "^" ? 2 : 0)));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (at(x, y) === '^' || !flat(at(x, y))) continue;
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => at(x + dx, y + dy) === '^')) hts[y][x] = 1;
+  }
+  let s = seed >>> 0;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const ledges = 2 + Math.floor(rnd() * 2);
+  for (let k = 0; k < ledges; k++) {
+    const w = 2 + Math.floor(rnd() * 2), hgt = 2, x0 = Math.floor(rnd() * (W - w)), y0 = 1 + Math.floor(rnd() * Math.max(1, H - hgt - 2));
+    for (let y = y0; y < y0 + hgt; y++) for (let x = x0; x < x0 + w; x++) if (flat(at(x, y)) && hts[y][x] === 0) hts[y][x] = 1;
+  }
+  return hts;
+}
+export const hashId = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+export const moveCost = (b: Battle, x: number, y: number, flying = false, from?: { x: number; y: number }) => {
+  if (flying) return 1;
+  const climb = from ? heightAt(b, x, y) - heightAt(b, from.x, from.y) : 0;
+  if (climb > MAX_CLIMB) return Infinity;
+  return (tileAt(b, x, y) === ',' ? 2 : 1) + (climb > 0 ? 1 : 0);
+};
 
 /** Attack range from a position, including the hill bonus for ranged units. */
 export const effRange = (b: Battle, u: Unit, pos: { x: number; y: number }) =>
-  u.def.range + (u.def.range > 1 && tileAt(b, pos.x, pos.y) === '^' ? 1 : 0);
+  u.def.range + (u.def.range > 1 && heightAt(b, pos.x, pos.y) >= 2 ? 1 : 0);
 
 export function terrainNote(t: string): string {
   if (t === '^') return '⛰️ Hill: +2 attack on lower enemies, archers reach 1 further';
@@ -94,7 +127,7 @@ export function reachable(b: Battle, u: Unit): { x: number; y: number }[] {
       if (isBlocked(b, nx, ny, flying)) continue;
       const other = unitAt(b, nx, ny);
       if (other && other.team !== u.team) continue;
-      const nd = d + moveCost(b, nx, ny, flying);
+      const nd = d + moveCost(b, nx, ny, flying, { x, y });
       if (nd > u.def.move || nd >= (best.get(key) ?? Infinity)) continue;
       best.set(key, nd);
       queue.push([nx, ny, nd]);
@@ -115,7 +148,8 @@ export function damage(attacker: Unit, defender: Unit, mult: number, b?: Battle,
   let atk = attacker.def.atk;
   let def = pierce ? 0 : defender.def.def;
   if (b) {
-    if (tileAt(b, attacker.x, attacker.y) === '^' && tileAt(b, defender.x, defender.y) !== '^') atk += HILL_ATK;
+    const up = heightAt(b, attacker.x, attacker.y) - heightAt(b, defender.x, defender.y);
+    if (up > 0) atk += Math.min(HILL_ATK, up);
     if (!pierce && tileAt(b, defender.x, defender.y) === 'f') def += COVER_DEF;
   }
   const base = atk - Math.floor(def / 2);
@@ -273,7 +307,7 @@ function planSmart(b: Battle, u: Unit): { move: { x: number; y: number }; target
   const dangerAt = (t: { x: number; y: number }) => danger[t.y * b.w + t.x] ?? 0;
   const terrainAt = (t: { x: number; y: number }) => {
     const c = tileAt(b, t.x, t.y);
-    return c === 'f' || c === '^' ? 6 : 0;
+    return (c === 'f' ? 6 : 0) + 3 * heightAt(b, t.x, t.y);
   };
 
   // Best attack per tile.
