@@ -69,6 +69,7 @@ function applyJob(def: UnitDef, j: Job, jobLv: number, mastered: Job[]): UnitDef
   const add = (k: string, v: number) => { (out as unknown as Record<string, number>)[k] += v; };
   for (const [k, v] of Object.entries(j.mods)) add(k, v!);
   add('hp', jobLv - 1); // each job level makes you a little tougher
+  if (j.block) out.block = (out.block ?? out.def * 3) + j.block;
   for (const m of mastered) add(m.mastery.stat, m.mastery.amount);
   out.hp = Math.max(10, out.hp);
   out.move = Math.max(2, out.move);

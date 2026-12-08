@@ -1,7 +1,7 @@
 import { ENEMIES, UnitDef } from '../data/units';
 import { BattleDef, LOSE_LINES, PHASES } from '../data/world';
 import {
-  Battle, KO_TURNS, Unit, outcome, revivable, revive, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
+  Battle, KO_TURNS, Unit, faceTowards, outcome, revivable, revive, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
 } from '../battle/logic';
 import { Effect, Element, PowerMove } from '../data/units';
 import { reducedMotion, settings, setSetting } from '../settings';
@@ -15,7 +15,7 @@ import { count, ensureGear } from '../gear/gear';
 import { XP, jobOf, levelFor, unitDefFor, variantOf } from '../growth';
 import { hasSprite, spriteSvg } from '../art/sprites';
 import { HERB_POTION, MP_TONIC, ITEMS } from '../gear/items';
-import { FOCUS_GAIN, POWER_COST, getMp, mpMax, setMp, teamIds } from '../mp';
+import { FOCUS_GAIN, getMp, mpMax, setMp, teamIds } from '../mp';
 import { dist } from '../battle/logic';
 
 export interface BattleResult {
@@ -31,7 +31,7 @@ export interface BattleResult {
 export async function runBattle(save: Save, def: BattleDef): Promise<BattleResult> {
   let uid = 0;
   const make = (d: UnitDef, team: 'ally' | 'enemy', x: number, y: number): Unit =>
-    ({ uid: uid++, def: d, team, x, y, hp: d.hp, maxHp: d.hp, stunned: false });
+    ({ uid: uid++, def: d, team, x, y, hp: d.hp, maxHp: d.hp, stunned: false, fx: 0, fy: team === 'ally' ? -1 : 1 });
 
   ensureGear(save);
   const allyIds = teamIds(save);
@@ -163,7 +163,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   }
   const addSprite = (u: Unit) => {
     const el = h('div', { class: `unit ${u.team}${u.team === 'ally' && u.key && jobOf(save, u.key).magic ? ' magic' : ''}` },
-      h('span', { class: 'ushadow' }),
+      h('span', { class: 'ushadow' }, h('i', { class: 'facing' })),
       artFor(u) ? h('span', { class: 'emoji has-art', html: artFor(u) }) : h('span', { class: 'emoji' }, u.def.emoji),
       h('span', { class: 'hpbar' }, h('span', { class: 'hpfill' })),
       u.team === 'ally' ? h('span', { class: 'mpbar' }, h('span', { class: 'mpfill' })) : '',
@@ -249,6 +249,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       el.dataset.ko = isKo ? `💤${u.ko}` : '';
       el.classList.toggle('dead', u.hp <= 0 && !isKo);
       el.classList.toggle('stunned', u.stunned);
+      el.classList.toggle('guarding', !!u.guard);
+      el.style.setProperty('--fa', `${u.fx === 1 ? 90 : u.fx === -1 ? 270 : u.fy === 1 ? 180 : 0}deg`);
       (el.querySelector('.hpfill') as HTMLElement).style.width = `${(100 * u.hp) / u.maxHp}%`;
       const mpf = el.querySelector('.mpfill') as HTMLElement | null;
       if (mpf && u.maxMp) mpf.style.width = `${(100 * (u.mp ?? 0)) / u.maxMp}%`;
@@ -298,6 +300,9 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     if (hits.some((r) => r.kind === 'damage')) (powered ? sfx.bigHit : sfx.hit)();
     for (const r of hits) {
       float(r.target, (r.kind === 'heal' ? '+' : '-') + r.amount, r.kind + (powered ? ' crit' : ''));
+      if (r.blocked) { setTimeout(() => float(r.target, '🛡️ Block!', 'block'), 150); say(`🛡️ ${r.target.def.name} blocks${r.target.team === 'ally' ? ' (1 MP)' : ''}!`); }
+      else if (r.side === 'back' && r.kind === 'damage') { setTimeout(() => float(r.target, 'Behind!', 'back'), 150); say(`🎯 Hit from behind! ${r.target.def.name} takes extra damage.`); }
+      else if (r.side === 'side' && r.kind === 'damage') setTimeout(() => float(r.target, 'Side!', 'side'), 150);
       if (fancy && r.kind === 'heal') fx(r.target, 'heal', false);
       sprites.get(r.target.uid)!.classList.add(r.kind === 'heal' ? 'healed' : 'hit');
       setTimeout(() => sprites.get(r.target.uid)!.classList.remove('hit', 'healed'), 400);
@@ -408,7 +413,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   };
 
   const animateAttack = async (u: Unit, target: Unit, power?: PowerMove) => {
-    if (reducedMotion()) return;
+    faceTowards(u, target);
+    if (reducedMotion()) { draw(); return; }
     focus([u, target], 1.45, 350);
     await wait(250);
     const el = sprites.get(u.uid)!;
@@ -496,28 +502,56 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     }
     if (fresh && sp?.kind === 'mpRegen') gainMp(u, 1);
     const start = { x: u.x, y: u.y };
+    let moved = false;
     tiles[u.y][u.x].classList.add('active');
     if (++tipAge >= 2) tip.hidden = true;
-    showTip('move');
-    actions.replaceChildren(h('div', { class: 'hint' }, 'Tap a blue square to move (or your own square to stay).'));
-    const dest = await pickTile(reachable(b, u), 'move');
-    if (dest && (dest.x !== u.x || dest.y !== u.y)) { u.x = dest.x; u.y = dest.y; sfx.step(); draw(); }
+    /** Let the player move. Returns false if they chose to act first. */
+    const doMove = async (after: boolean): Promise<boolean> => {
+      showTip('move');
+      const btn = h('button', { class: after ? '' : 'act-first' }, after ? '⏸ Stay here' : '⚔️ Act first, move after');
+      actions.replaceChildren(h('div', { class: 'hint' }, after ? 'Now you can move. Tap a blue square, or stay here.' : 'Tap a blue square to move (or your own square to stay).'), btn);
+      const dest = await pickTile(reachable(b, u), 'move', [btn]);
+      clearMarks();
+      tiles[u.y][u.x].classList.add('active');
+      if (!dest) return after;
+      if (dest.x !== u.x || dest.y !== u.y) { faceTowards(u, dest); face(u, dest.x - u.x); u.x = dest.x; u.y = dest.y; sfx.step(); draw(); }
+      return true;
+    };
+    moved = await doMove(false);
     await wait(150);
     if (targetsFrom(b, u, u).length) showTip('act');
+    for (;;) {
+      const r = await act();
+      if (r === 'wait') return;
+      if (r === 'undo') { u.x = start.x; u.y = start.y; draw(); moved = await doMove(false); continue; }
+      if (r === 'move') { moved = await doMove(false); continue; }
+      if (!moved && u.hp > 0 && !outcome(b)) { await wait(250); await doMove(true); }
+      return;
+    }
 
+    async function act(): Promise<'acted' | 'wait' | 'undo' | 'move'> {
     for (;;) {
       const targets = targetsFrom(b, u, u);
       const downs = revivable(b, u);
       const choice = await choose([
         ...downs.map((t) => ({ label: `💖 Revive ${t.def.name} (💤${t.ko})`, value: `revive:${t.uid}`, cls: 'revive' })),
         { label: '⚔️ Attack', value: 'attack', disabled: !targets.length },
-        { label: `⚡ ${u.def.power.name} · ${POWER_COST} MP`, value: 'power', disabled: !targets.length || (u.mp ?? 0) < POWER_COST, cls: 'power' },
+        { label: `⚡ ${u.def.power.name}: answer to power up`, value: 'power', disabled: !targets.length, cls: 'power' },
+        { label: '🛡️ Guard: block more', value: 'guard', cls: 'guard' },
         { label: '🧘 Focus: answer for MP', value: 'focus', disabled: (u.mp ?? 0) >= (u.maxMp ?? 0), cls: 'focus' },
         { label: `🧪 Potion (${count(save, HERB_POTION) + count(save, MP_TONIC)})`, value: 'item', disabled: !count(save, HERB_POTION) && !count(save, MP_TONIC) },
-        { label: start.x === u.x && start.y === u.y ? '↩️ Move again' : '↩️ Undo move', value: 'undo' },
+        moved ? { label: start.x === u.x && start.y === u.y ? '↩️ Move again' : '↩️ Undo move', value: 'undo' } : { label: '👣 Move first', value: 'move' },
         { label: '⏸ Wait', value: 'wait' },
       ]);
-      if (choice === 'wait') return;
+      if (choice === 'wait') return 'wait';
+      if (choice === 'move') return 'move';
+      if (choice === 'guard') {
+        u.guard = true;
+        sfx.click();
+        say(`🛡️ ${u.def.name} guards and will block more until their next turn.`);
+        draw();
+        return 'acted';
+      }
       if (choice.startsWith('revive:')) {
         const t = b.units.find((v) => v.uid === Number(choice.slice(7)))!;
         const q = pickFor(Math.random, save);
@@ -531,7 +565,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         say(right ? `💖 ${u.def.name} revives ${t.def.name} with ${hp} HP!` : `💖 ${u.def.name} revives ${t.def.name}, but only a little (${hp} HP).`);
         draw();
         store(save);
-        return;
+        return 'acted';
       }
       if (choice === 'focus') {
         const q = pickFor(Math.random, save);
@@ -543,7 +577,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         gainMp(u, right ? FOCUS_GAIN.right : FOCUS_GAIN.wrong);
         say(`${u.def.name} focuses and gains MP.`);
         store(save);
-        return;
+        return 'acted';
       }
       if (choice === 'item') {
         const pick = await choose([
@@ -563,12 +597,9 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         if (it.stats.mp) { sfx.heal(); gainMp(u, it.stats.mp); }
         say(`${u.def.name} uses a ${it.name}.`);
         store(save);
-        return;
+        return 'acted';
       }
-      if (choice === 'undo') {
-        u.x = start.x; u.y = start.y; draw();
-        return allyTurn(u, false);
-      }
+      if (choice === 'undo') return 'undo';
       const cancel = h('button', {}, '✖ Back');
       actions.replaceChildren(h('div', { class: 'hint' }, 'Tap a red enemy to target.'), cancel);
       const pos = await pickTile(targets, 'target', [cancel]);
@@ -576,13 +607,11 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const target = targets.find((t) => t.x === pos.x && t.y === pos.y)!;
       let right = false, hinted = false;
       if (choice === 'power') {
-        u.mp = (u.mp ?? 0) - POWER_COST;
-        draw();
         sfx.power();
         const q = pickFor(Math.random, save);
         ({ right, hinted } = await ask(q, u.def.power.name, tutorHooks(save, q, { place: 'battle', land: save.country, move: u.def.power.name })));
         asked++;
-        if (right) { correct++; xp[u.key!] += XP.correct; }
+        if (right) { correct++; xp[u.key!] += XP.correct; gainMp(u, 1); }
         recordFor(save, q, right);
         store(save);
       }
@@ -597,7 +626,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       xp[u.key!] += XP.ko * hits.filter((r) => r.kind === 'damage' && r.target.hp <= 0 && r.target.team === 'enemy').length;
       if (powered) await wait(350);
       if (right && u.def.power.effect === 'stun' && target.hp > 0) say(`${target.def.name} is stunned!`);
-      return;
+      return 'acted';
+    }
     }
   }
 
@@ -606,7 +636,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     focus([u], 1.25);
     tiles[u.y][u.x].classList.add('active');
     await wait(300);
-    if (plan.move.x !== u.x || plan.move.y !== u.y) sfx.step();
+    if (plan.move.x !== u.x || plan.move.y !== u.y) { sfx.step(); faceTowards(u, plan.move); face(u, plan.move.x - u.x); }
     u.x = plan.move.x; u.y = plan.move.y;
     draw();
     await wait(350);
@@ -644,6 +674,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       if (u.hp <= 0 || outcome(b)) continue;
       drawOrder(list, u);
       showInfo(u);
+      u.guard = false;
       if (u.stunned) {
         u.stunned = false;
         say(`${u.def.name} is stunned and skips a turn.`);

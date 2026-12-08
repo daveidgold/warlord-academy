@@ -35,6 +35,7 @@ describe('terrain', () => {
   it('Shadow Strike ignores armor', () => {
     const momo = unit(0, ANIMALS.macaque), boar = unit(1, ENEMIES.boar, 'enemy', 1, 0);
     const b = field(['..'], [momo, boar]);
+    boar.fx = -1; boar.fy = 0; // facing the attacker
     const hit = resolveAttack(b, momo, boar, { power: true, correct: true })[0].amount;
     expect(hit).toBe(ANIMALS.macaque.atk * 2);
   });

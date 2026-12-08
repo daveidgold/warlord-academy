@@ -22,6 +22,8 @@ export interface UnitDef {
   range: number;
   speed: number;
   flying?: boolean;
+  /** Chance in % to block a hit from the front. Defaults to 3 × defense. */
+  block?: number;
   power: PowerMove;
   /** Real-world animal facts, shown in Field Notes. */
   facts?: string[];
@@ -33,14 +35,14 @@ export const HERO: UnitDef = {
   name: 'You',
   emoji: '🧒',
   role: 'Squire',
-  hp: 30, atk: 9, def: 4, move: 3, range: 1, speed: 5,
+  hp: 30, atk: 9, def: 4, block: 15, move: 3, range: 1, speed: 5,
   power: { name: 'Shield Bash', desc: 'Strong hit that stuns the enemy for a turn.', effect: 'stun' },
 };
 
 export const ANIMALS: Record<string, UnitDef> = {
   fox: {
     id: 'fox', name: 'Ember', species: 'Red Fox', emoji: '🦊', role: 'Scout',
-    hp: 22, atk: 8, def: 2, move: 5, range: 1, speed: 8,
+    hp: 22, atk: 8, def: 2, block: 10, move: 5, range: 1, speed: 8,
     power: { name: 'Pounce', desc: 'Leaps in for a big hit.', effect: 'none' },
     facts: [
       'Red foxes live in more places around the world than any other wild member of the dog family.',
@@ -50,7 +52,7 @@ export const ANIMALS: Record<string, UnitDef> = {
   },
   eagle: {
     id: 'eagle', name: 'Talon', species: 'Golden Eagle', emoji: '🦅', role: 'Ranger',
-    hp: 18, atk: 7, def: 2, move: 4, range: 3, speed: 7, flying: true,
+    hp: 18, atk: 7, def: 2, block: 5, move: 4, range: 3, speed: 7, flying: true,
     power: { name: 'Sky Dive', desc: 'Dives from the sky for a mighty strike.', effect: 'none' },
     facts: [
       'Golden eagles can dive at more than 150 miles per hour.',
@@ -60,7 +62,7 @@ export const ANIMALS: Record<string, UnitDef> = {
   },
   badger: {
     id: 'badger', name: 'Digger', species: 'Badger', emoji: '🦡', role: 'Brawler',
-    hp: 28, atk: 8, def: 5, move: 3, range: 1, speed: 4,
+    hp: 28, atk: 8, def: 5, block: 20, move: 3, range: 1, speed: 4,
     power: { name: 'Burrow Rally', desc: 'Digs in and heals the whole team.', effect: 'heal' },
     facts: [
       'Badgers are amazing diggers. Their long claws can dig faster than a person with a shovel.',
@@ -70,7 +72,7 @@ export const ANIMALS: Record<string, UnitDef> = {
   },
   bear: {
     id: 'bear', name: 'Bramble', species: 'Brown Bear', emoji: '🐻', role: 'Guardian',
-    hp: 40, atk: 11, def: 6, move: 3, range: 1, speed: 3,
+    hp: 40, atk: 11, def: 6, block: 25, move: 3, range: 1, speed: 3,
     power: { name: 'Mighty Swipe', desc: 'Hits the target and every enemy next to it.', effect: 'area' },
     facts: [
       'Brown bears can run faster than the fastest human sprinter, around 30 miles per hour.',
@@ -121,7 +123,7 @@ export const ENEMIES: Record<string, UnitDef> = {
 // ----- Hidden Isles -----
 ANIMALS.macaque = {
   id: 'macaque', name: 'Momo', species: 'Japanese Macaque', emoji: '🐒', role: 'Ninja',
-  hp: 20, atk: 8, def: 2, move: 5, range: 1, speed: 9,
+  hp: 20, atk: 8, def: 2, block: 10, move: 5, range: 1, speed: 9,
   power: { name: 'Shadow Strike', desc: 'A sneaky hit that goes right past armor.', effect: 'pierce' },
   facts: [
     'Japanese macaques live farther north than any other monkey in the world.',
@@ -131,7 +133,7 @@ ANIMALS.macaque = {
 };
 ANIMALS.deer = {
   id: 'deer', name: 'Hana', species: 'Sika Deer', emoji: '🦌', role: 'Healer',
-  hp: 24, atk: 6, def: 3, move: 4, range: 1, speed: 6,
+  hp: 24, atk: 6, def: 3, block: 10, move: 4, range: 1, speed: 6,
   power: { name: 'Forest Blessing', desc: 'Kicks, then heals the whole team.', effect: 'heal' },
   facts: [
     'In Nara, Japan, hundreds of sika deer walk freely around the park.',
@@ -170,7 +172,7 @@ ENEMIES.kurokiba = {
 // ----- Aurelia (Roman) -----
 ANIMALS.porcupine = {
   id: 'porcupine', name: 'Pepper', species: 'Crested Porcupine', emoji: '🦔', role: 'Guardian',
-  hp: 28, atk: 7, def: 5, move: 3, range: 1, speed: 4,
+  hp: 28, atk: 7, def: 5, block: 20, move: 3, range: 1, speed: 4,
   power: { name: 'Quill Burst', desc: 'Rattles its quills and hits every enemy next to the target.', effect: 'area' },
   facts: [
     'Crested porcupines live in Italy and Africa. They are some of the biggest rodents in the world.',
@@ -180,7 +182,7 @@ ANIMALS.porcupine = {
 };
 ANIMALS.ibex = {
   id: 'ibex', name: 'Rocco', species: 'Alpine Ibex', emoji: '🐐', role: 'Charger',
-  hp: 26, atk: 9, def: 3, move: 4, range: 1, speed: 6,
+  hp: 26, atk: 9, def: 3, block: 20, move: 4, range: 1, speed: 6,
   power: { name: 'Horn Charge', desc: 'A mighty head-butt that stuns the enemy.', effect: 'stun' },
   facts: [
     'Alpine ibex can climb almost straight up steep cliffs and even dam walls to lick salt.',
@@ -211,7 +213,7 @@ ENEMIES.taurox = {
 // ----- Olympos (Greek) -----
 ANIMALS.owl = {
   id: 'owl', name: 'Glaux', species: 'Little Owl', emoji: '🦉', role: 'Archer',
-  hp: 16, atk: 7, def: 1, move: 4, range: 3, speed: 8, flying: true,
+  hp: 16, atk: 7, def: 1, block: 5, move: 4, range: 3, speed: 8, flying: true,
   power: { name: 'Night Dive', desc: 'A silent dive that goes right past armor.', effect: 'pierce' },
   facts: [
     "The little owl's science name is Athene noctua. It is named after the Greek goddess Athena.",
@@ -221,7 +223,7 @@ ANIMALS.owl = {
 };
 ANIMALS.tortoise = {
   id: 'tortoise', name: 'Pebble', species: "Hermann's Tortoise", emoji: '🐢', role: 'Healer',
-  hp: 30, atk: 5, def: 7, move: 2, range: 1, speed: 2,
+  hp: 30, atk: 5, def: 7, block: 35, move: 2, range: 1, speed: 2,
   power: { name: 'Shell Shelter', desc: 'Bonks the enemy, then heals the whole team.', effect: 'heal' },
   facts: [
     "Hermann's tortoises live in Greece and other warm places around the Mediterranean Sea.",

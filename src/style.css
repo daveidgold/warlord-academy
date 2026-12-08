@@ -843,3 +843,17 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 .tutor-say[hidden] { display: none; }
 .tutor-face { font-size: 1.4rem; line-height: 1; background: #2f3f60; border-radius: 50%; width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; }
 .tutor-recap { border: 2px solid #6fb6ff66; }
+
+/* ===== Facing, guarding and blocking ===== */
+.ushadow .facing { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--fa, 0deg)); }
+.ushadow .facing::before { content: ''; position: absolute; left: -9px; top: -64px; border: 9px solid transparent; border-bottom: 14px solid currentColor; filter: drop-shadow(0 0 2px #000a); }
+.unit.ally .ushadow .facing { color: #5cb8ff; }
+.unit.enemy .ushadow .facing { color: #ff6b6b; }
+.unit.ko .ushadow .facing, .unit.dead .ushadow .facing { display: none; }
+.unit.guarding .emoji::before { content: '🛡️'; position: absolute; right: -6%; top: 10%; font-size: 1.1rem; z-index: 3; filter: drop-shadow(0 0 4px #5cb8ff); }
+.unit .emoji { position: relative; }
+.float.block { color: #8fd0ff; font-size: 1.05rem; }
+.float.back { color: #ff8a5a; font-size: 1.05rem; }
+.float.side { color: #ffd36b; font-size: .95rem; }
+.actions button.guard { background: #2b4a6a; }
+.actions button.act-first { background: #6a3a2b; }

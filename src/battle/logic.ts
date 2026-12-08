@@ -19,6 +19,11 @@ export interface Unit {
   ko?: number;
   /** Not revived in time: out for the rest of the battle. */
   fallen?: boolean;
+  /** Which way the unit faces (one of the four directions). */
+  fx?: number;
+  fy?: number;
+  /** Guarding: blocks more until its next turn. */
+  guard?: boolean;
 }
 
 export interface Battle {
@@ -121,6 +126,45 @@ export interface HitResult {
   target: Unit;
   amount: number;
   kind: 'damage' | 'heal';
+  /** Where the hit came from, seen by the target. */
+  side?: Side;
+  blocked?: boolean;
+}
+
+// ----- Facing and blocking -----
+export type Side = 'front' | 'side' | 'back';
+/** Hits to the side hurt a bit more, hits from behind more again. */
+export const SIDE_MULT: Record<Side, number> = { front: 1, side: 1.15, back: 1.3 };
+export const GUARD_BLOCK = 35;
+export const BLOCK_CAP = 75;
+/** Blocking costs teammates 1 MP. */
+export const BLOCK_MP = 1;
+
+/** The main direction from a to b, as a unit step. */
+export function dirTo(a: { x: number; y: number }, b: { x: number; y: number }): [number, number] {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if (!dx && !dy) return [0, 1];
+  return Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+}
+export function faceTowards(u: Unit, to: { x: number; y: number }): void {
+  if (to.x === u.x && to.y === u.y) return;
+  [u.fx, u.fy] = dirTo(u, to);
+}
+/** Where an attack from `from` lands on `target`, given which way the target faces. */
+export function sideOf(target: Unit, from: { x: number; y: number }): Side {
+  const [ax, ay] = dirTo(target, from);
+  const fx = target.fx ?? 0, fy = target.fy ?? (target.team === 'ally' ? -1 : 1);
+  if (ax === fx && ay === fy) return 'front';
+  if (ax === -fx && ay === -fy) return 'back';
+  return 'side';
+}
+export const baseBlock = (u: Unit) => u.def.block ?? u.def.def * 3;
+/** Chance in % that `target` blocks a hit coming from `side`. */
+export function blockChance(target: Unit, side: Side): number {
+  if (side === 'back') return 0;
+  if (target.team === 'ally' && (target.mp ?? 0) < BLOCK_MP) return 0;
+  const c = baseBlock(target) + (target.guard ? GUARD_BLOCK : 0);
+  return Math.min(BLOCK_CAP, side === 'side' ? c / 2 : c);
 }
 
 /**
@@ -131,15 +175,24 @@ export function resolveAttack(
   b: Battle,
   attacker: Unit,
   target: Unit,
-  opts: { power: boolean; correct: boolean; hinted?: boolean },
+  opts: { power: boolean; correct: boolean; hinted?: boolean; rng?: () => number },
 ): HitResult[] {
+  const rng = opts.rng ?? Math.random;
   const effect: Effect = opts.power && opts.correct ? attacker.def.power.effect : 'none';
   const mult = !opts.power ? 1 : opts.correct ? (opts.hinted ? 1.5 : 2) : 0.75;
   const results: HitResult[] = [];
   const hit = (t: Unit, m: number) => {
-    const amount = Math.min(t.hp, damage(attacker, t, m, b, effect === 'pierce' && t === target));
+    const pierce = effect === 'pierce' && t === target;
+    const side = sideOf(t, attacker);
+    let amount = damage(attacker, t, m * SIDE_MULT[side], b, pierce);
+    const blocked = !pierce && rng() * 100 < blockChance(t, side);
+    if (blocked) {
+      amount = Math.max(1, Math.floor(amount / 2));
+      if (t.team === 'ally') t.mp = Math.max(0, (t.mp ?? 0) - BLOCK_MP);
+    }
+    amount = Math.min(t.hp, amount);
     t.hp -= amount;
-    results.push({ target: t, amount, kind: 'damage' });
+    results.push({ target: t, amount, kind: 'damage', side, blocked });
   };
   hit(target, mult);
   if (effect === 'stun' && target.hp > 0) target.stunned = true;

@@ -28,8 +28,9 @@ describe('hints', () => {
   it('hinted power-ups are 1.5x', () => {
     const a = unit(0), t = unit(1, ENEMIES.boar, 'enemy', 1, 0);
     const b: Battle = { map: ['..'], units: [a, t], w: 2, h: 1 };
+    t.fx = -1; t.fy = 0;
     const normal = a.def.atk - Math.floor(t.def.def / 2);
-    expect(resolveAttack(b, a, t, { power: true, correct: true, hinted: true })[0].amount).toBe(Math.round(normal * 1.5));
+    expect(resolveAttack(b, a, t, { power: true, correct: true, hinted: true, rng: () => 0.99 })[0].amount).toBe(Math.round(normal * 1.5));
   });
 });
 

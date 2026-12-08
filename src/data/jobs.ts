@@ -13,6 +13,8 @@ export interface Job {
   /** What it takes to open this job. All parts must be met. */
   unlock: { level?: number; cleared?: string; jobs?: [string, number][]; text: string };
   mods: Partial<Record<Stat, number>>;
+  /** Extra block chance in %. */
+  block?: number;
   /** Animals keep their own power unless the job brings a new one. */
   power?: PowerMove;
   /** Kept forever once the job reaches the top job level. */
@@ -26,7 +28,7 @@ export const jobLevelOf = (jp: number) => { let lv = 1; while (lv < JOB_MAX && j
 
 export const JOBS: Job[] = [
   // ----- hero -----
-  { id: 'squire', name: 'Squire', emoji: '🛡️', for: 'hero', desc: 'Sturdy fighter up close.', unlock: { text: 'Ready from the start' }, mods: {},
+  { id: 'squire', name: 'Squire', emoji: '🛡️', for: 'hero', desc: 'Sturdy fighter up close. Good at blocking.', unlock: { text: 'Ready from the start' }, mods: {}, block: 15,
     power: { name: 'Shield Bash', desc: 'Strong hit that stuns the enemy for a turn.', effect: 'stun' },
     mastery: { stat: 'hp', amount: 4, text: '+4 HP in every job' } },
   { id: 'archer', name: 'Archer', emoji: '🏹', for: 'hero', desc: 'Shoots from 3 squares away.', unlock: { level: 2, text: 'Reach level 2' },
@@ -55,8 +57,8 @@ export const JOBS: Job[] = [
   { id: 'swift', name: 'Swiftpaw', emoji: '💨', for: 'animal', desc: 'Quick feet, quick turns.', unlock: { level: 2, text: 'Reach level 2' },
     mods: { hp: -3, move: 1, speed: 2 },
     mastery: { stat: 'speed', amount: 1, text: '+1 speed in every job' } },
-  { id: 'shield', name: 'Shieldbearer', emoji: '🛡️', for: 'animal', desc: 'Wears armor and protects friends.', unlock: { level: 3, text: 'Reach level 3' },
-    mods: { hp: 6, def: 2, move: -1, speed: -1 },
+  { id: 'shield', name: 'Shieldbearer', emoji: '🛡️', for: 'animal', desc: 'Wears armor, protects friends, and blocks well.', unlock: { level: 3, text: 'Reach level 3' },
+    mods: { hp: 6, def: 2, move: -1, speed: -1 }, block: 25,
     mastery: { stat: 'def', amount: 1, text: '+1 defense in every job' } },
   { id: 'druid', name: 'Druid', emoji: '🌿', for: 'animal', magic: true, desc: 'Nature magic that heals.', unlock: { jobs: [['native', 2]], text: 'Natural job level 2' },
     mods: { hp: -2, atk: -1, range: 1 },
