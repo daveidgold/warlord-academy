@@ -93,7 +93,10 @@ button.small { padding: 4px 10px; font-size: .9rem; }
 .tag { padding: 4px 10px; border-radius: 99px; font-weight: 700; }
 .tag.math { background: #2f6db5; }
 .tag.english { background: #2f8a5a; }
-.q-move { color: #d4b8ff; }
+.q-move { color: #d4b8ff; display: inline-flex; align-items: center; gap: 8px; }
+.q-who { display: inline-block; width: 52px; height: 52px; border-radius: 12px; background: #ffffff14; overflow: hidden; flex: none; }
+.q-who svg { width: 100%; height: 100%; display: block; }
+.portrait.big .hero-portrait { border-radius: 16px; background: radial-gradient(circle at 50% 40%, #4a3a8a, #241d48); }
 .q-prompt { font-size: clamp(1.4rem, 4.5vw, 2rem); font-weight: 700; margin: 18px 0; text-align: center; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choice { font-size: 1.2rem; padding: 16px; }
@@ -235,6 +238,9 @@ button.small { padding: 4px 10px; font-size: .9rem; }
   font-size: 64px; line-height: 1; background: radial-gradient(circle at 50% 35%, #ffffff22, #0000 70%), #1b2233;
   border: 3px solid var(--c); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 40%, transparent);
 }
+.dialogue .portrait.art { padding: 2px; overflow: hidden; background: radial-gradient(circle at 50% 35%, #ffffff30, #0000 70%), #2a2350; }
+.dialogue .portrait.art svg { width: 100%; height: 100%; display: block; }
+.dialogue .portrait.art .sprite { transform: scale(.95); }
 .dialogue .portrait.talk { animation: talk .5s ease-out; }
 @keyframes talk { 0% { transform: scale(.85) rotate(-4deg); } 60% { transform: scale(1.06) rotate(2deg); } 100% { transform: none; } }
 .dialogue.hero { flex-direction: row-reverse; text-align: right; }
