@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS, HERO } from '../src/data/units';
-import { applyGear, buy, canCraft, canEquip, craft, ensureGear, equip, maxMp, upgrade, usePotion } from '../src/gear/gear';
+import { afterPaying, applyGear, buy, canCraft, canEquip, canUpgradeItem, craft, ensureGear, equip, maxMp, upgrade, upgradeItem, usePotion } from '../src/gear/gear';
 import { ITEMS, ITEM_LIST } from '../src/gear/items';
 import { newSave } from '../src/state';
 
@@ -115,5 +115,55 @@ describe('ensureGear', () => {
     expect(s.equipment!.hero.weapon).toBeUndefined();
     ensureGear(newSave('x', 'fox'));
     expect(JSON.stringify(newSave('Gio', 'fox'))).not.toBe(snap);
+  });
+});
+
+describe('every upgrade makes gear better', () => {
+  const score = (st: Record<string, number | undefined>) =>
+    (st.atk ?? 0) * 2 + (st.def ?? 0) * 2 + (st.hp ?? 0) + (st.range ?? 0) * 3 + (st.move ?? 0) * 3 + (st.speed ?? 0) * 2 + (st.mp ?? 0);
+  it('all weapons, armor and charms below tier 3 can be upgraded', () => {
+    for (const it of ITEM_LIST) {
+      if (it.slot === 'potion' || it.tier === 3) continue;
+      expect(it.upgradesTo, it.id).toBeTruthy();
+    }
+  });
+  it('the next item is a higher tier with better stats', () => {
+    for (const it of ITEM_LIST.filter((i) => i.upgradesTo)) {
+      const next = ITEMS[it.upgradesTo!];
+      expect(next.tier, it.id).toBeGreaterThan(it.tier);
+      expect(score(next.stats), it.id).toBeGreaterThan(score(it.stats));
+    }
+  });
+  it('upgrading an equipped bow twice raises attack each time', () => {
+    const s = save();
+    s.inventory!.short_bow = 1;
+    equip(s, 'hero', 'weapon', 'short_bow');
+    s.supplies = { wood: 10, herbs: 0, iron: 10 }; s.gold = 200;
+    const atk0 = applyGear(HERO, s.equipment!.hero).atk;
+    expect(upgrade(s, 'hero', 'weapon')).toBe(true);
+    const atk1 = applyGear(HERO, s.equipment!.hero).atk;
+    expect(upgrade(s, 'hero', 'weapon')).toBe(true);
+    const atk2 = applyGear(HERO, s.equipment!.hero).atk;
+    expect(s.equipment!.hero.weapon).toBe('eagle_bow');
+    expect(atk1).toBeGreaterThan(atk0);
+    expect(atk2).toBeGreaterThan(atk1);
+  });
+  it('can upgrade an item sitting in the bag', () => {
+    const s = save();
+    s.inventory!.short_bow = 2;
+    s.supplies = { wood: 3, herbs: 0, iron: 1 }; s.gold = 25;
+    expect(canUpgradeItem(s, 'short_bow')).toBe(true);
+    expect(upgradeItem(s, 'short_bow')).toBe(true);
+    expect(s.inventory!.short_bow).toBe(1);
+    expect(s.inventory!.long_bow).toBe(1);
+    expect(s.gold).toBe(0);
+    expect(upgradeItem(s, 'short_bow')).toBe(false);
+    expect(upgradeItem(s, 'iron_sword')).toBe(false);
+  });
+  it('afterPaying lists only what the cost uses', () => {
+    const s = save();
+    s.gold = 50; s.supplies = { wood: 4, herbs: 0, iron: 1 };
+    expect(afterPaying(s, { wood: 3, gold: 25 })).toEqual([
+      { key: 'gold', have: 50, pay: 25 }, { key: 'wood', have: 4, pay: 3 }]);
   });
 });

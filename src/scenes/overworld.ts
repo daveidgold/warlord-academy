@@ -4,7 +4,7 @@ import { allPlaces, landOf } from '../data/countries';
 import { ITEMS } from '../gear/items';
 import { ensureGear } from '../gear/gear';
 import { STUDY_GAIN, activeTeam, addTeamMp, getMp, mpMax, teamFull, teamIds } from '../mp';
-import { heroEmoji } from '../growth';
+import { heroEmoji, jobOf } from '../growth';
 import { pickFor, recordFor } from '../parent';
 import { tutorHooks } from '../tutor';
 import { historyQuestion } from '../questions/history';
@@ -13,7 +13,7 @@ import { groundSvg, poiArt, propsFor } from '../art/world';
 import { lifeFor } from '../art/life';
 import { sfx } from '../sfx';
 import { Save, store } from '../state';
-import { dialogue, h, modal, mount, setHeroName, wait } from '../ui';
+import { dialogue, h, modal, mount, setHeroLook, setHeroName, wait } from '../ui';
 import { gearScreen } from './gear';
 import { teamScreen } from './team';
 import { travelScreen } from './travel';
@@ -66,6 +66,7 @@ const placeById = (id?: string) => (id ? allPlaces().find((q) => q.id === id) : 
 export function overworld(s: Save): void {
   ensureGear(s);
   setHeroName(s.name);
+  setHeroLook(jobOf(s, 'hero').id, !!s.flags?.grownUp);
   const def = OVERWORLDS[s.country ?? 'ironhold'] ?? OVERWORLDS.ironhold;
   const OVERWORLD = def.map;
   const POIS = def.pois;

@@ -15,7 +15,8 @@ export const usesNumberPad = (q: Question) =>
   q.subject === 'math' && q.level >= 3 && /^\d+$/.test(q.choices[q.answer]);
 
 /** Ask a question in a modal. */
-export function ask(q: Question, moveName: string, tutor?: AskTutor): Promise<Answer> {
+/** `who` is optional SVG markup of the character powering up, shown in the card's header. */
+export function ask(q: Question, moveName: string, tutor?: AskTutor, who = ''): Promise<Answer> {
   return new Promise((resolve) => {
     let hinted = false;
     let finished = false;
@@ -115,7 +116,7 @@ export function ask(q: Question, moveName: string, tutor?: AskTutor): Promise<An
     const { el, close } = modal(
       h('div', { class: 'q-head' },
         h('span', { class: `tag ${q.subject}` }, tag),
-        h('span', { class: 'q-move' }, `Power up: ${moveName}`),
+        h('span', { class: 'q-move' }, who ? h('span', { class: 'q-who', html: who }) : '', `Power up: ${moveName}`),
         speakBtn),
       h('div', { class: 'q-prompt' }, q.prompt),
       answerArea,

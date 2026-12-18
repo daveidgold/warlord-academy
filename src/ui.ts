@@ -2,6 +2,8 @@ import type { Line } from './data/world';
 import { characterFor } from './data/characters';
 import { reducedMotion, settings, setSetting } from './settings';
 import { canSpeakAny, speak, stopSpeaking } from './speech';
+import { CAST, CAST_SPRITE, heroPortrait, personPortrait } from './art/portraits';
+import { spriteSvg } from './art/sprites';
 
 type Attrs = Record<string, string | number | boolean | ((e: Event) => void)>;
 
@@ -34,6 +36,20 @@ export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let heroName = 'You';
 /** The player's name, shown on their own lines. */
 export const setHeroName = (n: string) => { heroName = n || 'You'; };
+/** The hero's current job, so the hero's dialogue portrait wears the right outfit. */
+let heroLook = { job: 'squire', grown: false };
+export const setHeroLook = (job: string, grown = false) => { heroLook = { job, grown }; };
+
+/** Drawn portrait markup for a speaker, or '' to fall back to their emoji. */
+function speakerArt(who: string): string {
+  if (settings().graphics === 'simple') return '';
+  const zoom = (svg: string) => svg.replace('viewBox="0 0 200 220"', 'viewBox="26 0 152 172"'); // frame the face
+  if (who === 'You' || who === 'hero') return zoom(heroPortrait(heroLook.job, heroLook.grown));
+  const person = CAST[who];
+  if (person) return zoom(personPortrait(`cast-${who.replace(/\W/g, '')}`, person));
+  const sprite = CAST_SPRITE[who];
+  return sprite ? spriteSvg(sprite) : '';
+}
 
 /**
  * Story dialogue: speaker portrait, typewriter text, optional voice,
@@ -84,7 +100,9 @@ export function dialogue(input: Line[], host: HTMLElement = root()): Promise<voi
     const show = () => {
       const line = lines[i];
       const c = characterFor(line.who);
-      face.textContent = c.portrait;
+      const art = speakerArt(line.who);
+      if (art) face.innerHTML = art; else face.textContent = c.portrait;
+      face.classList.toggle('art', !!art);
       face.style.setProperty('--c', c.color);
       face.classList.remove('talk');
       void face.offsetWidth; // restart the bounce animation

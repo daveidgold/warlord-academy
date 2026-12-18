@@ -32,9 +32,10 @@ describe('movement', () => {
 describe('attacks', () => {
   it('power move answered right doubles damage, wrong is lighter', () => {
     const mk = () => [unit(0), unit(1, ENEMIES.boar, 'enemy', 1, 0)] as const;
-    const [a1, t1] = mk(); const normal = resolveAttack(field([a1, t1]), a1, t1, { power: false, correct: false })[0].amount;
-    const [a2, t2] = mk(); const strong = resolveAttack(field([a2, t2]), a2, t2, { power: true, correct: true })[0].amount;
-    const [a3, t3] = mk(); const weak = resolveAttack(field([a3, t3]), a3, t3, { power: true, correct: false })[0].amount;
+    const noBlock = () => 0.999; // never roll a block, so the damage comparison is stable
+    const [a1, t1] = mk(); const normal = resolveAttack(field([a1, t1]), a1, t1, { power: false, correct: false, rng: noBlock })[0].amount;
+    const [a2, t2] = mk(); const strong = resolveAttack(field([a2, t2]), a2, t2, { power: true, correct: true, rng: noBlock })[0].amount;
+    const [a3, t3] = mk(); const weak = resolveAttack(field([a3, t3]), a3, t3, { power: true, correct: false, rng: noBlock })[0].amount;
     expect(strong).toBe(normal * 2);
     expect(weak).toBeLessThan(normal);
     expect(weak).toBeGreaterThan(0);

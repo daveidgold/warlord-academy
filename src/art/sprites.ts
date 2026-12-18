@@ -69,29 +69,70 @@ export function heroSpec(role: string, grown: boolean): Biped {
 }
 
 const o = (fill: string, extra = '') => `fill="${fill}" stroke="${INK}" stroke-width="${SW}" stroke-linejoin="round" stroke-linecap="round" ${extra}`;
+/** Storybook eye: white, coloured iris, pupil, two shines and a lid line. */
+let curIris = '#4a3020';
 const eye = (x: number, y: number, r = 4.2, angry = false) =>
-  `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${INK}" stroke-width="2"/>` +
-  `<circle cx="${x + r * 0.25}" cy="${y + 0.3}" r="${r * 0.55}" fill="${INK}"/>` +
-  `<circle cx="${x + r * 0.45}" cy="${y - r * 0.3}" r="${r * 0.22}" fill="#fff"/>` +
-  (angry ? `<path d="M${x - r - 1} ${y - r - 2} L${x + r + 1} ${y - r + 1.5}" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>` : '');
+  `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${INK}" stroke-width="${Math.min(2, r * 0.36).toFixed(2)}"/>` +
+  `<circle cx="${x + r * 0.22}" cy="${y + 0.3}" r="${r * 0.66}" fill="${curIris}"/>` +
+  `<circle cx="${x + r * 0.25}" cy="${y + 0.3}" r="${r * 0.34}" fill="#14110e"/>` +
+  `<circle cx="${x + r * 0.48}" cy="${y - r * 0.28}" r="${r * 0.24}" fill="#fff"/>` +
+  `<circle cx="${x - r * 0.08}" cy="${y + r * 0.42}" r="${r * 0.11}" fill="#fff" opacity=".85"/>` +
+  (angry ? `<path d="M${x - r - 1} ${y - r - 2} L${x + r + 1} ${y - r + 1.5}" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`
+    : `<path d="M${x - r * 0.9} ${y - r * 0.55} Q ${x} ${y - r * 1.25} ${x + r * 0.9} ${y - r * 0.55}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`);
+
+/** Tiny five-point star centred on x,y. */
+const star = (x: number, y: number, r: number, fill: string) => {
+  let d = '';
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r;
+    d += `${i ? 'L' : 'M'}${(x + rr * Math.cos(a)).toFixed(1)} ${(y + rr * Math.sin(a)).toFixed(1)}`;
+  }
+  return `<path d="${d}Z" fill="${fill}"/>`;
+};
+
+/** Wizard colours per magic job: hat, darker shade, trim, and the charm on the hat. */
+const WIZ: Record<string, { hat: string; shade: string; trim: string; charm: 'moon' | 'bolt' | 'eye' }> = {
+  mage: { hat: '#6a3fc4', shade: '#3e2088', trim: '#f2c230', charm: 'moon' },
+  sage: { hat: '#3f9ee0', shade: '#2266a8', trim: '#ffe24a', charm: 'bolt' },
+  mystic: { hat: '#3a4bb0', shade: '#1e2766', trim: '#f2c230', charm: 'eye' },
+};
+
+/** Little wizard collar with a glowing clasp, sitting under the chin. */
+function mantle(c: string, trim: string, hx: number, hy: number, hr: number): string {
+  const y = hy + hr * 0.78, w = hr * 0.95;
+  return `<g class="mantle"><path d="M${hx - w} ${y} Q ${hx} ${y + hr * 0.55} ${hx + w} ${y} L ${hx + w * 0.8} ${y + hr * 0.42} Q ${hx} ${y + hr * 0.85} ${hx - w * 0.8} ${y + hr * 0.42} Z" ${o(c, 'stroke-width="2"')}/>` +
+    `<path d="M${hx - w * 0.9} ${y + 1} Q ${hx} ${y + hr * 0.55} ${hx + w * 0.9} ${y + 1}" fill="none" stroke="${trim}" stroke-width="2"/>` +
+    `<circle cx="${hx}" cy="${y + hr * 0.36}" r="${Math.max(2.4, hr * 0.17)}" fill="#7ae8ff" stroke="${INK}" stroke-width="1.4"/>` +
+    `<circle cx="${hx - 0.8}" cy="${y + hr * 0.36 - 0.9}" r="0.9" fill="#fff"/></g>`;
+}
 
 /** Job outfit drawn on the head: hats, crowns, helmets and scarves. */
 let curJob = '';
 function jobGear(job: string, hx: number, hy: number, hr: number): string {
   const top = hy - hr;
-  if (job === 'mystic' || job === 'mage' || job === 'sage') {
-    const c = job === 'sage' ? '#3fa0d8' : job === 'mage' ? '#5a2ea6' : '#2e3a8a';
-    const band = job === 'sage' ? '#ffe24a' : '#f2c230';
-    return `<g class="hat"><path d="M${hx - hr - 3} ${top + 6} Q ${hx} ${top + 1} ${hx + hr + 3} ${top + 6} L ${hx + 6} ${top - hr * 1.6} Q ${hx + 14} ${top - hr * 1.9} ${hx + 18} ${top - hr * 1.5} Q ${hx + 8} ${top - hr * 1.5} ${hx + 4} ${top - hr * 1.2} Z" ${o(c)}/>` +
-      `<path d="M${hx - hr} ${top + 4} Q ${hx} ${top - 1} ${hx + hr} ${top + 4}" fill="none" stroke="${band}" stroke-width="3"/>` +
-      (job === 'sage' ? `<path d="M${hx + 1} ${top - 14} l-4 7 h5 l-3 7" fill="none" stroke="${band}" stroke-width="2.4" stroke-linejoin="round"/>`
-        : `<path d="M${hx} ${top - 10} l1.5 3 3 .4 -2.2 2 .6 3 -2.9 -1.5 -2.9 1.5 .6 -3 -2.2 -2 3 -.4z" fill="${band}"/>`) + '</g>';
+  if (WIZ[job]) {
+    const w = WIZ[job];
+    const bw = hr + 7, by = top + 5; // brim half-width and brim line
+    const tipX = hx + hr * 0.9, tipY = top - hr * 1.75;
+    const cone = `M${hx - hr * 0.8} ${by} Q ${hx - hr * 0.3} ${top - hr * 0.6} ${hx + hr * 0.25} ${top - hr * 1.35} Q ${hx + hr * 0.6} ${top - hr * 1.95} ${tipX + 6} ${tipY + 2} Q ${tipX - 2} ${tipY + 6} ${hx + hr * 0.55} ${top - hr * 0.9} Q ${hx + hr * 0.6} ${top - hr * 0.2} ${hx + hr * 0.85} ${by} Z`;
+    const charm = w.charm === 'moon'
+      ? `<path d="M${tipX + 3} ${tipY - 3} a3.6 3.6 0 1 0 4.4 4.4 a2.8 2.8 0 1 1 -4.4 -4.4z" fill="${w.trim}" stroke="${INK}" stroke-width="1.2"/>`
+      : w.charm === 'bolt'
+        ? `<path d="M${hx + 2} ${top - hr * 1.05} l-3 5 h4 l-3 6" fill="none" stroke="${w.trim}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`
+        : `<ellipse cx="${hx + 1}" cy="${top - hr * 0.7}" rx="3.6" ry="2.2" fill="#fff" stroke="${w.trim}" stroke-width="1.2"/><circle cx="${hx + 1}" cy="${top - hr * 0.7}" r="1.2" fill="${INK}"/>`;
+    return `<g class="hat"><path d="${cone}" ${o(w.hat)}/>` +
+      `<path d="M${hx - hr * 0.45} ${by - 2} Q ${hx - hr * 0.05} ${top - hr * 0.5} ${hx + hr * 0.3} ${top - hr * 1.2}" fill="none" stroke="#ffffff" stroke-opacity=".28" stroke-width="2.4" stroke-linecap="round"/>` +
+      `<ellipse cx="${hx}" cy="${by}" rx="${bw}" ry="${hr * 0.28 + 2}" ${o(w.hat)}/>` +
+      `<path d="M${hx - bw + 3} ${by + 1} Q ${hx} ${by + hr * 0.3 + 3} ${hx + bw - 3} ${by + 1}" fill="none" stroke="${w.shade}" stroke-width="2"/>` +
+      `<path d="M${hx - hr * 0.78} ${by - 1} Q ${hx} ${by + 2} ${hx + hr * 0.83} ${by - 1} L ${hx + hr * 0.78} ${by - 5} Q ${hx} ${by - 2} ${hx - hr * 0.72} ${by - 5} Z" fill="${w.trim}" stroke="${INK}" stroke-width="1.4"/>` +
+      `<rect x="${hx - 2.6}" y="${by - 5}" width="5.2" height="4.4" rx="1" fill="#fff3b0" stroke="${INK}" stroke-width="1.2"/>` +
+      star(hx - hr * 0.25, top - hr * 0.35, 2.4, '#ffe066') + star(hx + hr * 0.3, top - hr * 0.95, 1.8, '#fff6c0') + charm + '</g>' + mantle(w.hat, w.trim, hx, hy, hr);
   }
   if (job === 'druid') {
     return `<g class="hat">${[-1, -0.5, 0, 0.5, 1].map((k) => {
       const x = hx + k * hr * 0.9, y = top + 3 + Math.abs(k) * 4;
       return `<path d="M${x} ${y} q ${-5 + k * 2} -8 ${k * 3} -12 q ${6 + k * 2} 5 ${-k * 3} 12 z" ${o('#5fae3a', 'stroke-width="2"')}/>`;
-    }).join('')}<circle cx="${hx + hr * 0.2}" cy="${top + 1}" r="3" fill="#ff7aa8" stroke="${INK}" stroke-width="1.5"/></g>`;
+    }).join('')}<circle cx="${hx + hr * 0.2}" cy="${top + 1}" r="3" fill="#ff7aa8" stroke="${INK}" stroke-width="1.5"/></g>` + mantle('#3f8f3a', '#c9e86a', hx, hy, hr);
   }
   if (job === 'shield') {
     return `<g class="hat"><path d="M${hx - hr - 1} ${hy - 2} A ${hr + 1} ${hr + 1} 0 0 1 ${hx + hr + 1} ${hy - 2} Z" ${o('#9aa3ad')}/>` +
@@ -201,6 +242,8 @@ function bird(b: Bird): string {
     hd += `<circle cx="${cx - 6}" cy="${cy - 22}" r="5.2" fill="#f5c623" stroke="${INK}" stroke-width="2"/><circle cx="${cx - 5}" cy="${cy - 22}" r="2.8" fill="${INK}"/><circle cx="${cx - 4}" cy="${cy - 24}" r="1" fill="#fff"/>`;
     hd += `<circle cx="${cx + 9}" cy="${cy - 22}" r="5.2" fill="#f5c623" stroke="${INK}" stroke-width="2"/><circle cx="${cx + 10}" cy="${cy - 22}" r="2.8" fill="${INK}"/><circle cx="${cx + 11}" cy="${cy - 24}" r="1" fill="#fff"/>`;
     hd += `<path d="M${cx + 0.5} ${cy - 18} l3 6 l3 -6 Z" ${o(b.beak, 'stroke-width="2"')}/>`;
+    hd += `<path d="M${cx - 13} ${cy - 29} Q ${cx - 6} ${cy - 32} ${cx + 1} ${cy - 26} Q ${cx + 8} ${cy - 32} ${cx + 16} ${cy - 29}" fill="none" stroke="#f6efe0" stroke-width="2.6" stroke-linecap="round"/>`;
+    hd += `<circle cx="${cx - 7.5}" cy="${cy - 20}" r=".7" fill="#fff"/><circle cx="${cx + 7.5}" cy="${cy - 20}" r=".7" fill="#fff"/>`;
   } else {
     hd += `<circle cx="${cx + 8}" cy="${cy - 26}" r="13" ${o(b.fur)}/>`;
     if (b.belly === '#f2f0ea') hd = `<circle cx="${cx + 8}" cy="${cy - 26}" r="13" ${o('#f2f0ea')}/>`; // white-headed sea eagle look
@@ -231,7 +274,7 @@ function biped(p: Biped): string {
   let arm = `<rect x="${cx + 6}" y="${52 + top * 0.2}" width="8" height="20" rx="4" ${o(p.monkey ? p.fur : p.outfit)} transform="rotate(-30 ${cx + 10} ${54 + top * 0.2})"/>`;
   if (p.weapon === 'sword') arm += `<path d="M${cx + 20} 64 L ${cx + 34} 38" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M${cx + 20} 64 L ${cx + 34} 38" stroke="#dfe6ee" stroke-width="3" stroke-linecap="round"/><path d="M${cx + 16} 60 l9 5" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`;
   if (p.weapon === 'bow') arm += `<path d="M${cx + 24} 36 Q ${cx + 40} 56 ${cx + 24} 76" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M${cx + 24} 36 Q ${cx + 40} 56 ${cx + 24} 76" fill="none" stroke="#a8743a" stroke-width="3" stroke-linecap="round"/><path d="M${cx + 24} 36 L ${cx + 24} 76" stroke="#f3f3f3" stroke-width="1.2"/>`;
-  if (p.weapon === 'staff') arm += `<path d="M${cx + 20} 90 L ${cx + 26} 30" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M${cx + 20} 90 L ${cx + 26} 30" stroke="#a8743a" stroke-width="3" stroke-linecap="round"/><circle cx="${cx + 26}" cy="28" r="6" ${o('#8fe3ff', 'stroke-width="2"')}/>`;
+  if (p.weapon === 'staff') arm += `<path d="M${cx + 20} 90 L ${cx + 26} 30" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M${cx + 20} 90 L ${cx + 26} 30" stroke="#a8743a" stroke-width="3" stroke-linecap="round"/><circle cx="${cx + 26}" cy="28" r="11" fill="#8fe3ff" opacity=".28"/><path d="M${cx + 20} 34 q -2 -8 6 -12 M${cx + 32} 34 q 2 -8 -6 -12" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><circle cx="${cx + 26}" cy="28" r="5.5" ${o('#bff3ff', 'stroke-width="2"')}/><circle cx="${cx + 24.5}" cy="26.5" r="1.6" fill="#fff"/>`;
   if (p.weapon === 'shuriken') arm += `<path d="M${cx + 26} 52 l3 -8 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 Z" ${o('#c9ced6', 'stroke-width="2"')}/>`;
   s += `<g class="arm">${arm}</g>`;
   if (p.weapon === 'sword') s += `<g class="shield"><ellipse cx="${cx - 12}" cy="${62}" rx="9" ry="11" ${o('#c0392b')}/><path d="M${cx - 12} 54 v16 M${cx - 19} 62 h14" stroke="#f2c230" stroke-width="3"/></g>`;
@@ -247,10 +290,14 @@ function biped(p: Biped): string {
     hd += `<circle cx="${cx}" cy="${hy}" r="${hr}" ${o(p.skin)}/>`;
     hd += `<path d="M${cx - hr} ${hy - 2} Q ${cx - hr + 2} ${hy - hr - 6} ${cx + 2} ${hy - hr - 2} Q ${cx + hr + 4} ${hy - hr} ${cx + hr} ${hy - 4} Q ${cx + 4} ${hy - 10} ${cx - hr} ${hy - 2} Z" ${o(p.hair ?? INK)}/>`;
     if (p.mask) hd += `<path d="M${cx - hr} ${hy + 2} L ${cx + hr} ${hy + 2} L ${cx + hr - 2} ${hy + 10} Q ${cx} ${hy + hr + 2} ${cx - hr + 2} ${hy + 10} Z" fill="#2e2e3e" stroke="${INK}" stroke-width="2"/><path d="M${cx - hr} ${hy - 6} L ${cx + hr} ${hy - 6}" stroke="#c0302a" stroke-width="4"/>`;
-    hd += eye(cx + 2, hy - 1, 3.4) + eye(cx + 10, hy - 1, 3.4);
+    curIris = '#3b82c4';
+    hd += eye(cx + 1.5, hy, 4.2) + eye(cx + 11, hy, 4.2);
+    curIris = '#4a3020';
+    hd += `<path d="M${cx - 2.5} ${hy - 6.5} q 4 -2.5 8 -0.5 M${cx + 7} ${hy - 7} q 4 -2 8 0.5" fill="none" stroke="${p.hair ?? INK}" stroke-width="2" stroke-linecap="round"/>`;
+    if (!p.mask) hd += `<circle cx="${cx - 4}" cy="${hy + 3}" r=".8" fill="#b07050"/><circle cx="${cx - 1.5}" cy="${hy + 4.5}" r=".8" fill="#b07050"/>`;
     if (!p.mask) hd += `<path d="M${cx + 3} ${hy + 7} q 4 3 8 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/><circle cx="${cx - 3}" cy="${hy + 5}" r="2.6" fill="#f29a8a" opacity=".7"/>`;
   }
-  hd += jobGear(curJob, cx + 1, hy, p.monkey ? hr + 2 : hr);
+  hd += jobGear(curJob, cx + 1, WIZ[curJob] && !p.monkey ? hy - 4 : hy, p.monkey ? hr + 2 : hr);
   s += `<g class="head">${hd}</g>`;
   return s;
 }
