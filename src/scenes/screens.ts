@@ -5,7 +5,7 @@ import { Save, load, newSave, store, wipe } from '../state';
 import { settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
 import { confetti, dialogue, h, mount, setHeroName } from '../ui';
-import { canSpeak, englishVoices, speak } from '../speech';
+import { canSpeak, canSpeakAny, englishVoices, speak } from '../speech';
 import { runBattle } from './battle';
 import { gearScreen } from './gear';
 import { overworld } from './overworld';
@@ -317,21 +317,29 @@ function confirmReset(): boolean {
   return false;
 }
 
-/** Let a parent pick the voice that reads questions. */
+/** Let a parent pick recorded voices or a device voice for reading questions. */
 function voicePicker(): HTMLElement | string {
-  if (!canSpeak()) return '';
-  const voices = englishVoices();
+  if (!canSpeakAny()) return '';
+  const preview = () => speak(['Hi there. This is how I will read your questions.']);
+  const recorded = settings().voiceMode !== 'device';
+  const voices = canSpeak() ? englishVoices() : [];
   const select = h('select', { class: 'voice-select', onchange: () => {
     setSetting('voiceName', select.value);
-    speak(['Hi there. This is how I will read your questions.']);
+    preview();
   } },
     h('option', { value: '' }, 'Calmest voice (automatic)'),
     ...voices.map((v) => h('option', { value: v.name, ...(settings().voiceName === v.name ? { selected: true } : {}) }, `${v.name} (${v.lang})`)));
-  return h('div', { class: 'card' },
+  const card: HTMLElement = h('div', { class: 'card' },
     h('h3', {}, '🔊 Reading voice'),
-    h('p', { class: 'sub' }, 'Pick the voice that reads questions aloud. Voices come from this device, so each device has different ones.'),
-    h('div', { class: 'row' }, select,
-      h('button', { class: 'small', onclick: () => speak(['Hi there. This is how I will read your questions.']) }, '▶ Try it')));
+    h('p', { class: 'sub' }, recorded
+      ? 'Recorded voices: every character has a natural voice recorded for the game. A few lines with changing words use this device\'s voice.'
+      : 'Device voice: uses the voices on this device, so each device sounds different.'),
+    h('div', { class: 'row' },
+      h('button', { class: `small${recorded ? ' on' : ''}`, onclick: () => { setSetting('voiceMode', 'recorded'); card.replaceWith(voicePicker()); preview(); } }, '🎙️ Recorded voices'),
+      ...(canSpeak() ? [h('button', { class: `small${recorded ? '' : ' on'}`, onclick: () => { setSetting('voiceMode', 'device'); card.replaceWith(voicePicker()); preview(); } }, '📱 Device voice')] : []),
+      h('button', { class: 'small', onclick: preview }, '▶ Try it')),
+    recorded || !voices.length ? '' : h('div', { class: 'row' }, select));
+  return card;
 }
 
 /** Hint about the next colour form, so kids have something to chase. */

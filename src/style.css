@@ -875,3 +875,6 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 .board.tilt .tile.lift[data-h="2"] { box-shadow: inset 0 0 0 999px #ffffff22, inset 0 0 0 2px #ffffff40; }
 .board:not(.tilt) .tile[data-h="1"] { box-shadow: inset 0 0 0 3px #ffffff30, inset 0 -6px 0 #0003; }
 .board:not(.tilt) .tile[data-h="2"] { box-shadow: inset 0 0 0 4px #ffffff50, inset 0 -8px 0 #0004; filter: brightness(1.1); }
+
+/* Selected option in a row of toggle buttons. */
+button.small.on { outline: 2px solid #f2c14e; outline-offset: 1px; }

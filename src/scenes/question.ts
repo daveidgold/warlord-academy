@@ -1,7 +1,7 @@
 import { Question, SUBJECTS } from '../questions/types';
 import { settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
-import { canSpeak, speak, stopSpeaking } from '../speech';
+import { canSpeakAny, speak, stopSpeaking } from '../speech';
 import { h, modal } from '../ui';
 import type { AskTutor } from '../tutor';
 
@@ -33,10 +33,10 @@ export function ask(q: Question, moveName: string, tutor?: AskTutor): Promise<An
     const readAloud = () =>
       speak([q.prompt, ...(usesNumberPad(q) ? [] : q.choices.map((c, i) => `${'ABCD'[i]}: ${c}`))]);
 
-    const speakBtn = canSpeak()
+    const speakBtn = canSpeakAny()
       ? h('button', { class: 'small', title: 'Read it to me', 'aria-label': 'Read question aloud', onclick: readAloud }, '🔊')
       : null;
-    const autoBox = canSpeak()
+    const autoBox = canSpeakAny()
       ? h('label', { class: 'auto-read' },
           h('input', {
             type: 'checkbox',
