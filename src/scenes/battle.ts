@@ -466,15 +466,18 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     el.classList.remove('aiming');
     el.classList.add('recoil');
     setTimeout(() => el.classList.remove('recoil'), 220);
+    // the same offset the pulled-back pose uses in CSS (--lx * --tw, --ly * --th)
     const back = (p: Pt): Pt => {
-      const t = project(u.x - Math.sign(target.x - u.x) * 0.1, u.y - Math.sign(target.y - u.y) * 0.1), o = project(u.x, u.y);
-      return { ...p, x: p.x + t.x - o.x, y: p.y + t.y - o.y };
+      const o = project(u.x, u.y);
+      return { ...p, x: p.x - Math.sign(target.x - u.x) * 0.1 * o.w, y: p.y - Math.sign(target.y - u.y) * 0.1 * o.h };
     };
     const from = back(kind === 'sting' ? pt(u, 0.8, -0.15, target) : pt(u, 0.55, 0.3, target)), to = pt(target, 0.45);
-    setTimeout(() => el.classList.remove('lunge'), 120);
+    const rain = power?.effect === 'area' && kind === 'arrow';
+    // stay put until the last arrow of a volley has left
+    setTimeout(() => el.classList.remove('lunge'), rain ? 360 : 120);
     puff(layer, from, 'release-' + kind);
     sfx.shoot();
-    if (power?.effect === 'area' && kind === 'arrow') {
+    if (rain) {
       // Arrow Rain: a volley goes high up and comes down around the target
       const spots = [{ x: 0, y: 0 }, { x: -0.35, y: 0.1 }, { x: 0.35, y: 0.05 }, { x: -0.15, y: -0.2 }, { x: 0.2, y: 0.25 }];
       const size = to.s * (el.offsetWidth || tileBase());
