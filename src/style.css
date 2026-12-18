@@ -875,3 +875,25 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 .board.tilt .tile.lift[data-h="2"] { box-shadow: inset 0 0 0 999px #ffffff22, inset 0 0 0 2px #ffffff40; }
 .board:not(.tilt) .tile[data-h="1"] { box-shadow: inset 0 0 0 3px #ffffff30, inset 0 -6px 0 #0003; }
 .board:not(.tilt) .tile[data-h="2"] { box-shadow: inset 0 0 0 4px #ffffff50, inset 0 -8px 0 #0004; filter: brightness(1.1); }
+
+/* Shop checkout and "you got it" reveal */
+.cmp { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; }
+.cmp-row { display: flex; gap: 6px; align-items: center; background: #1a2030; padding: 4px 10px; border-radius: 10px; }
+.cmp-old { opacity: .6; text-decoration: line-through; }
+.checkout .co-item { display: flex; align-items: center; gap: 12px; }
+.checkout .co-arrow { font-size: 1.6rem; color: var(--gold); }
+.co-bill { background: #1a2030; border-radius: 12px; padding: 8px 12px; margin: 10px 0; }
+.co-bill-head, .co-line { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; padding: 4px 0; }
+.co-bill-head { font-size: .85rem; opacity: .7; border-bottom: 1px solid #ffffff22; }
+.co-line.short b { color: var(--enemy); }
+.reveal { text-align: center; }
+.reveal .row, .reveal .cmp { justify-content: center; }
+.reveal-stage { position: relative; display: grid; place-items: center; height: 150px; overflow: hidden; }
+.reveal-ring { position: absolute; width: 130px; height: 130px; border-radius: 50%;
+  background: radial-gradient(circle, #ffe68aaa, #ffb34733 60%, transparent 70%); animation: glow 1.2s ease-in-out infinite; }
+.reveal-item { grid-area: 1 / 1; font-size: 96px; animation: reveal-pop .8s cubic-bezier(.3,1.6,.5,1) both; z-index: 1; }
+.reveal-item.late { animation-delay: .7s; }
+.reveal-old { grid-area: 1 / 1; font-size: 80px; animation: reveal-melt .8s ease-in forwards; }
+@keyframes reveal-pop { 0% { transform: scale(0) rotate(-200deg); opacity: 0; } 70% { transform: scale(1.25) rotate(10deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes reveal-melt { 0% { transform: none; } 50% { transform: scale(1.2); filter: brightness(3); } 100% { transform: scale(0) rotate(180deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .reveal-item, .reveal-old, .reveal-ring { animation: none; } .reveal-old { display: none; } }
