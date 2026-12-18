@@ -92,7 +92,7 @@ export function speak(parts: string[], profile: VoiceProfile = NARRATOR): void {
     const clip = profile.clip ?? 'narrator';
     const steps: Step[] = lines.map((t) => {
       const keys = planSentence(clip, t);
-      return keys ? { clips: keys } : { device: t };
+      return keys ? { clips: keys, text: t } : { device: t };
     });
     void playSteps(steps, (text) => new Promise<void>((done) => {
       if (!canSpeak()) return done();

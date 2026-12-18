@@ -146,7 +146,8 @@ function load(key: string): Promise<AudioBuffer | null> {
   return p;
 }
 
-export type Step = { clips: string[] } | { device: string };
+/** A sentence played from clips, or on the device voice. `text` is the fallback if a clip can't load. */
+export type Step = { clips: string[]; text: string } | { device: string };
 
 let gen = 0;
 let current: AudioBufferSourceNode | null = null;
@@ -172,10 +173,12 @@ export async function playSteps(steps: Step[], sayOnDevice: (text: string) => Pr
   for (const s of steps) {
     if (my !== gen) return;
     if ('device' in s) { await sayOnDevice(s.device); continue; }
-    for (let i = 0; i < s.clips.length; i++) {
-      const buf = await load(s.clips[i]);
+    const bufs = await Promise.all(s.clips.map(load));
+    if (my !== gen) return;
+    // A clip that can't load (offline before its pack was fetched) uses the device voice, never silence.
+    if (bufs.some((b) => !b)) { await sayOnDevice(s.text); continue; }
+    for (const buf of bufs) {
       if (my !== gen) return;
-      if (!buf) continue;
       await new Promise<void>((done) => {
         const src = c.createBufferSource();
         src.buffer = buf;

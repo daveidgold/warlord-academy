@@ -8,6 +8,7 @@ import { speakable } from '../src/speech';
 import { chunks, hash, planSentence, sentences } from '../src/voice/clips';
 import { VOICES } from '../src/voice/voices';
 import voiceLines from '../voice/lines.json';
+import recordedManifest from '../public/voice/manifest.json';
 
 const lines: { key: string }[] = voiceLines.lines;
 const recorded = new Set(lines.map((l) => l.key));
@@ -23,6 +24,11 @@ describe('recorded voices', () => {
     expect(chunks('7 plus 5 equals what?')).toEqual([{ num: '7' }, { frag: 'plus' }, { num: '5' }, { frag: 'equals what?' }]);
     expect(chunks('Check it: 12 plus 5 = 17.').map((c) => ('num' in c ? c.num : c.frag))).toEqual(['Check it', '12', 'plus', '5', 'equals', '17']);
     expect(chunks('Skip count by 3s, 4 times').map((c) => ('num' in c ? c.num : c.frag))).toEqual(['Skip count by', '3s', '4', 'times']);
+  });
+
+  it('every line has a recorded clip (re-run scripts/record-voices.py after text changes)', () => {
+    const done = new Set<string>(recordedManifest);
+    expect(lines.filter((l) => !done.has(l.key)).map((l) => l.key)).toEqual([]);
   });
 
   it('every character has a recorded voice', () => {
