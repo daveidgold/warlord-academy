@@ -4,7 +4,7 @@ import { TEAM_MAX, activeTeam, joinTeam, loseFriends, toggleTeam } from '../mp';
 import { Save, load, newSave, store, wipe } from '../state';
 import { settings, setSetting } from '../settings';
 import { sfx } from '../sfx';
-import { confetti, dialogue, h, mount, setHeroName } from '../ui';
+import { confetti, dialogue, h, mount, setHeroLook, setHeroName } from '../ui';
 import { canSpeak, canSpeakAny, englishVoices, speak } from '../speech';
 import { runBattle } from './battle';
 import { gearScreen } from './gear';
@@ -34,6 +34,7 @@ async function newGame(): Promise<void> {
   const screen = h('div', { class: 'scene academy-bg' });
   mount(screen);
   setHeroName('You');
+  setHeroLook('squire');
   await dialogue(ACADEMY_INTRO, screen);
 
   const input = h('input', { class: 'name', maxlength: 16, placeholder: 'Your warrior name', value: 'Gio' });
@@ -203,6 +204,7 @@ function teamButton(s: Save, id: string, rerender: () => void): HTMLElement {
 async function ending(s: Save): Promise<void> {
   const screen = h('div', { class: 'scene academy-bg ending' }, h('h1', {}, '🌅 Peace returns'));
   mount(screen);
+  setHeroLook(jobOf(s, 'hero').id, true);
   await dialogue(ENDING, screen);
   confetti();
   mount(h('div', { class: 'scene rewards ending' },

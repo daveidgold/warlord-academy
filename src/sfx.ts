@@ -52,6 +52,8 @@ export const sfx = {
   heal: () => [523, 659, 784].forEach((f, i) => tone(f, 0.18, { type: 'sine', at: i * 0.08, vol: 0.07 })),
   correct: () => [659, 880, 1175].forEach((f, i) => tone(f, 0.15, { type: 'triangle', at: i * 0.09, vol: 0.09 })),
   wrong: () => tone(330, 0.25, { type: 'sine', slide: 220, vol: 0.07 }),
+  shoot: () => { tone(900, 0.07, { type: 'triangle', slide: 300, vol: 0.06 }); noise(0.08, 0.05); },
+  swoosh: () => noise(0.14, 0.07),
   power: () => tone(220, 0.4, { type: 'sawtooth', slide: 880, vol: 0.06 }),
   victory: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, { type: 'triangle', at: i * 0.14, vol: 0.09 })),
   defeat: () => [392, 330, 262].forEach((f, i) => tone(f, 0.3, { type: 'sine', at: i * 0.2, vol: 0.08 })),
