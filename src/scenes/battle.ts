@@ -18,6 +18,7 @@ import { heroPortrait } from '../art/portraits';
 import { HERB_POTION, MP_TONIC, ITEMS } from '../gear/items';
 import { FOCUS_GAIN, getMp, mpMax, setMp, teamIds } from '../mp';
 import { dist } from '../battle/logic';
+import { Pt, ShotKind, beam, puff, shoot, skyward, slash } from './battle-fx';
 
 export interface BattleResult {
   won: boolean;
@@ -106,9 +107,10 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const layer = fancy ? h('div', { class: 'units-layer' }) : board;
   const cam = h('div', { class: 'cam' }, board, ...(fancy ? [layer] : []));
   const stage = h('div', { class: `stage${fancy ? ' tilt' : ''}` }, cam);
-  let camScale = 1;
   const project = (fx: number, fy: number) => {
     const sr = cam.getBoundingClientRect();
+    // Read the camera scale as it is right now: it may still be gliding to its new zoom.
+    const camScale = (cam.offsetWidth && sr.width / cam.offsetWidth) || 1;
     const cx = Math.max(0, Math.min(b.w - 1, fx)), cy = Math.max(0, Math.min(b.h - 1, fy));
     const x0 = Math.floor(cx), y0 = Math.floor(cy), x1 = Math.min(b.w - 1, x0 + 1), y1 = Math.min(b.h - 1, y0 + 1);
     const c = (x: number, y: number) => {
@@ -147,7 +149,6 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     if (s <= 1) { tx = 0; ty = 0; }
     cam.style.transition = `transform ${ms}ms cubic-bezier(.3,.7,.3,1)`;
     cam.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
-    camScale = s;
   };
   /** Point the camera at some units. */
   const focus = (units: Unit[], zoom = 1.3, ms = 600) => {
@@ -375,7 +376,32 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     });
 
   // ---------- attack animations ----------
-  /** A spell: casting pose and magic circle, then a bolt, beam, vines or a flying orb. */
+  /** A spot on a unit in layer pixels: `lift` is how high up its body (0 feet, 1 head), `fwd` how far towards where it faces. */
+  const pt = (u: Unit, lift = 0.5, fwd = 0, toward?: Unit): Pt => {
+    const p = project(u.x, u.y), s = p.w / tileBase();
+    const size = (sprites.get(u.uid)?.offsetWidth || tileBase()) * s;
+    const dir = toward ? (sprites.get(u.uid)?.classList.contains('face-left') ? -1 : 1) : 1;
+    return { x: p.x + dir * fwd * size, y: p.y + size * 0.1 - lift * size, s };
+  };
+  /** What a ranged attacker throws: archers loose arrows, scorpions fire stings, birds flick feathers, casters zap. */
+  const shotKind = (u: Unit): ShotKind => {
+    if (u.def.id === 'scorpion') return 'sting';
+    if (u.team === 'ally' && u.key && jobOf(save, u.key).magic) return 'spark';
+    if (u.def.flying) return 'feather';
+    return 'arrow';
+  };
+  /** Weapon users swing a blade; animals claw. */
+  const meleeKind = (u: Unit): 'blade' | 'claw' => (sprites.get(u.uid)?.querySelector('.sprite.k-biped') ? 'blade' : 'claw');
+  /** Pull the unit back a little, ready to strike or shoot. */
+  const windUp = async (u: Unit, target: Unit, ms: number, cls: string) => {
+    const el = sprites.get(u.uid)!;
+    el.style.setProperty('--lx', String(-Math.sign(target.x - u.x) * 0.1));
+    el.style.setProperty('--ly', String(-Math.sign(target.y - u.y) * 0.1));
+    el.classList.add('lunge', cls);
+    await wait(ms);
+  };
+
+  /** A spell: casting pose and magic circle, then the magic leaves the caster's staff. */
   const castSpell = async (u: Unit, target: Unit, element: Element) => {
     const el = sprites.get(u.uid)!;
     face(u, target.x - u.x);
@@ -385,43 +411,98 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     el.classList.add('casting');
     sfx.power();
     await wait(520);
-    el.classList.remove('casting');
     circle.classList.add('done');
     setTimeout(() => circle.remove(), 400);
-    if (element === 'thunder' || element === 'light') {
+    const staff = pt(u, 0.85, 0.3, target);
+    if (element === 'thunder') {
+      // the bolt leaps up from the staff, then crashes down on the target
+      await skyward(layer, staff, element);
+      el.classList.remove('casting');
       const strike = h('span', { class: `skystrike el-${element}` }, h('i', {}));
       layer.append(strike);
       pos(strike, target.x, target.y);
-      await wait(300);
+      await wait(260);
       setTimeout(() => strike.remove(), 400);
+    } else if (element === 'light') {
+      await beam(layer, staff, pt(target, 0.45), element);
+      el.classList.remove('casting');
     } else if (element === 'nature') {
+      el.classList.remove('casting');
+      await shoot(layer, pt(u, 0.35, 0.3, target), pt(target, 0.15), 'orb', { element, arc: 0.05 });
       const vines = h('span', { class: 'vines' }, ...[0, 1, 2, 3, 4].map((k) => h('i', { style: `--k:${k}` })));
       layer.append(vines);
       pos(vines, target.x, target.y);
-      await wait(380);
+      await wait(320);
       setTimeout(() => vines.remove(), 500);
     } else if (element === 'shadow') {
-      const puff = (x: number, y: number) => { const p = h('span', { class: 'smoke' }, h('i', {}), h('i', {}), h('i', {})); layer.append(p); pos(p, x, y); setTimeout(() => p.remove(), 700); };
-      puff(u.x, u.y);
+      el.classList.remove('casting');
+      const smoke = (x: number, y: number) => { const p = h('span', { class: 'smoke' }, h('i', {}), h('i', {}), h('i', {})); layer.append(p); pos(p, x, y); setTimeout(() => p.remove(), 700); };
+      smoke(u.x, u.y);
       el.classList.add('vanish');
       await wait(200);
-      puff(target.x, target.y);
+      smoke(target.x, target.y);
       el.classList.remove('vanish');
       el.style.setProperty('--lx', String(Math.sign(target.x - u.x) * 0.35));
       el.style.setProperty('--ly', String(Math.sign(target.y - u.y) * 0.35));
       el.classList.add('lunge');
       await wait(160);
+      slash(layer, pt(target, 0.5), Math.sign(target.x - u.x) || 1, 'blade', true);
       el.classList.remove('lunge');
     } else {
-      const orb = h('span', { class: `orb el-${element}` }, h('i', {}), h('i', {}), h('i', {}));
-      layer.append(orb);
-      pos(orb, u.x, u.y);
-      void orb.offsetWidth;
-      orb.classList.add('fly');
-      pos(orb, target.x, target.y);
-      await wait(340);
-      orb.remove();
+      el.classList.remove('casting');
+      el.classList.add('recoil');
+      setTimeout(() => el.classList.remove('recoil'), 200);
+      await shoot(layer, staff, pt(target, 0.45), 'orb', { element, arc: 0.22, ms: 420 });
     }
+  };
+
+  /** Ranged attack: aim, let go, and the shot flies from the attacker to the target. */
+  const fireShot = async (u: Unit, target: Unit, power?: PowerMove) => {
+    const el = sprites.get(u.uid)!;
+    const kind = shotKind(u);
+    face(u, target.x - u.x);
+    await windUp(u, target, power ? 380 : 260, 'aiming');
+    // stay pulled back while letting go, so the shot leaves from where the shooter is drawn
+    el.classList.remove('aiming');
+    el.classList.add('recoil');
+    setTimeout(() => el.classList.remove('recoil'), 220);
+    // the same offset the pulled-back pose uses in CSS (--lx * --tw, --ly * --th)
+    const back = (p: Pt): Pt => {
+      const o = project(u.x, u.y);
+      return { ...p, x: p.x - Math.sign(target.x - u.x) * 0.1 * o.w, y: p.y - Math.sign(target.y - u.y) * 0.1 * o.h };
+    };
+    const from = back(kind === 'sting' ? pt(u, 0.8, -0.15, target) : pt(u, 0.55, 0.3, target)), to = pt(target, 0.45);
+    const rain = power?.effect === 'area' && kind === 'arrow';
+    // stay put until the last arrow of a volley has left
+    setTimeout(() => el.classList.remove('lunge'), rain ? 360 : 120);
+    puff(layer, from, 'release-' + kind);
+    sfx.shoot();
+    if (rain) {
+      // Arrow Rain: a volley goes high up and comes down around the target
+      const spots = [{ x: 0, y: 0 }, { x: -0.35, y: 0.1 }, { x: 0.35, y: 0.05 }, { x: -0.15, y: -0.2 }, { x: 0.2, y: 0.25 }];
+      const size = to.s * (el.offsetWidth || tileBase());
+      await Promise.all(spots.map((d, i) => shoot(layer, from, { x: to.x + d.x * size * 1.6, y: to.y + d.y * size + size * 0.3, s: to.s }, 'arrow',
+        { arc: 0.5, peak: size * 2.6, ms: 700, delay: i * 70, stick: true })));
+      return;
+    }
+    await shoot(layer, from, to, kind, { arc: kind === 'spark' ? 0.08 : kind === 'feather' ? 0.1 : 0.16, stick: kind === 'arrow' || kind === 'sting' });
+  };
+
+  /** Close attack: crouch, dash in, swing. */
+  const strike = async (u: Unit, target: Unit, power?: PowerMove) => {
+    const el = sprites.get(u.uid)!;
+    face(u, target.x - u.x);
+    await windUp(u, target, power ? 200 : 130, 'windup');
+    el.classList.remove('windup');
+    el.style.setProperty('--lx', String(Math.sign(target.x - u.x) * 0.38));
+    el.style.setProperty('--ly', String(Math.sign(target.y - u.y) * 0.38));
+    if (power) el.classList.add('big');
+    el.classList.add('swing');
+    sfx.swoosh();
+    await wait(110);
+    slash(layer, pt(target, 0.5), Math.sign(pt(target).x - pt(u).x) || 1, meleeKind(u), !!power);
+    await wait(power ? 150 : 90);
+    el.classList.remove('lunge', 'big', 'swing');
   };
 
   const animateAttack = async (u: Unit, target: Unit, power?: PowerMove) => {
@@ -430,14 +511,15 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     focus([u, target], 1.45, 350);
     await wait(250);
     const el = sprites.get(u.uid)!;
-    if (power?.element && fancy) {
-      await castSpell(u, target, power.element);
+    if (fancy) {
+      if (power?.element) await castSpell(u, target, power.element);
+      else if (dist(u, target) > 1 || (u.def.range > 1 && !u.def.flying)) await fireShot(u, target, power);
+      else await strike(u, target, power);
     } else if (dist(u, target) > 1) {
       const shot = h('span', { class: 'projectile' }, u.def.flying ? '🪶' : '➹');
       layer.append(shot);
       pos(shot, u.x, u.y);
-      const a = project(u.x, u.y), z = project(target.x, target.y);
-      shot.style.setProperty('--rot', `${fancy ? Math.atan2(z.y - a.y, z.x - a.x) : Math.atan2(target.y - u.y, target.x - u.x)}rad`);
+      shot.style.setProperty('--rot', `${Math.atan2(target.y - u.y, target.x - u.x)}rad`);
       void shot.offsetWidth;
       pos(shot, target.x, target.y);
       await wait(260);

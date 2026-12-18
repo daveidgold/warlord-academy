@@ -903,3 +903,56 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 @keyframes reveal-pop { 0% { transform: scale(0) rotate(-200deg); opacity: 0; } 70% { transform: scale(1.25) rotate(10deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
 @keyframes reveal-melt { 0% { transform: none; } 50% { transform: scale(1.2); filter: brightness(3); } 100% { transform: scale(0) rotate(180deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .reveal-item, .reveal-old, .reveal-ring { animation: none; } .reveal-old { display: none; } }
+/* Attack effects: shots leave the attacker and fly in an arc (src/scenes/battle-fx.ts) */
+.shot { position: absolute; left: 0; top: 0; width: calc(var(--tile) * .8); height: calc(var(--tile) * .22); pointer-events: none; z-index: 205 !important; }
+.shot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 1px #0005); }
+.shot .trail { position: absolute; right: 55%; top: 50%; width: 120%; height: 30%; translate: 0 -50%; border-radius: 99px;
+  background: linear-gradient(to right, transparent, #ffffffb0); }
+.shot.stuck .trail { display: none; }
+.shot-sting .trail { background: linear-gradient(to right, transparent, #c8ff7ab0); }
+.shot-orb, .shot-spark { width: calc(var(--tile) * .9); height: calc(var(--tile) * .9); }
+.shot-spark { width: calc(var(--tile) * .55); height: calc(var(--tile) * .55); }
+.shot-orb i, .shot-spark i { position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; translate: -50% -50%; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 20%, var(--ec, #cfe8ff) 35%, var(--eg, #7a6aff) 70%, transparent 72%); box-shadow: 0 0 18px 6px var(--eg, #7a6aff); }
+.shot-orb i:nth-child(2), .shot-spark i:nth-child(2) { width: 20%; height: 20%; left: 26%; opacity: .7; }
+.shot-orb i:nth-child(3), .shot-spark i:nth-child(3) { width: 12%; height: 12%; left: 10%; opacity: .45; }
+.shot-orb .trail, .shot-spark .trail { height: 22%; right: 50%; background: linear-gradient(to right, transparent, var(--ec, #fff)); filter: blur(1px); }
+.shot-orb.el-fire i:first-child { animation: flicker .12s ease-in-out infinite alternate; }
+@keyframes flicker { to { scale: 1.15 .92; } }
+
+.slash { position: absolute; left: 0; top: 0; width: calc(var(--tile) * 1.4); height: calc(var(--tile) * 1.4); pointer-events: none; z-index: 206 !important; }
+.slash svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
+  filter: drop-shadow(0 0 4px #ffd36b) drop-shadow(0 0 10px #ff9a3c); animation: slashin .34s ease-out forwards; }
+.slash.big svg { filter: drop-shadow(0 0 6px #fff27a) drop-shadow(0 0 16px #ff7a1a); }
+.slash svg.x { animation-delay: 70ms; opacity: 0; }
+.slash-claw svg { animation-name: clawin; }
+@keyframes slashin { 0% { opacity: 0; transform: rotate(-60deg) scale(.5); } 25% { opacity: 1; } 100% { opacity: 0; transform: rotate(20deg) scale(1.15); } }
+@keyframes clawin { 0% { opacity: 0; clip-path: inset(0 0 100% 0); } 20% { opacity: 1; } 55% { clip-path: inset(0); opacity: 1; } 100% { opacity: 0; clip-path: inset(0); } }
+
+.beam { position: absolute; left: 0; top: 0; height: calc(var(--tile) * .26 * var(--bs, 1)); margin-top: calc(var(--tile) * -.13 * var(--bs, 1));
+  transform-origin: 0 50%; pointer-events: none; z-index: 205 !important; }
+.beam i, .beam b { position: absolute; left: 0; top: 50%; width: 100%; translate: 0 -50%; transform-origin: 0 50%; border-radius: 99px; }
+.beam i { height: 40%; background: linear-gradient(to right, #fff, #fffbe0 70%, var(--ec, #fff)); box-shadow: 0 0 10px 4px var(--eg, #ffe36b); animation: beamin .55s ease-out forwards; }
+.beam b { height: 100%; background: var(--eg, #ffe36b); opacity: .45; filter: blur(4px); animation: beamin .55s ease-out forwards; }
+@keyframes beamin { 0% { scale: 0 1; opacity: 1; } 35% { scale: 1 1; opacity: 1; } 100% { scale: 1 .2; opacity: 0; } }
+
+.release { position: absolute; left: 0; top: 0; width: calc(var(--tile) * .5); height: calc(var(--tile) * .5); pointer-events: none; z-index: 204 !important; }
+.release i { position: absolute; inset: 0; border-radius: 50%; border: 3px solid #fffd; animation: release .3s ease-out forwards; }
+.release i + i { inset: 20%; border-color: #ffe9a8; animation-delay: 40ms; }
+.release-sting i { border-color: #c8ff7a; } .release-spark i { border-color: #cfe0ff; }
+@keyframes release { from { scale: .2; opacity: 1; } to { scale: 1.4; opacity: 0; } }
+
+/* attacker poses: aim, let go, wind up, swing */
+.unit.aiming .sprite .arm { transform-origin: 20% 80%; transform: translateX(-10%) rotate(-6deg); transition: transform .2s ease-out; }
+.unit.aiming .sprite .head { animation: none; transform: translateY(-3%); }
+.unit.aiming .sprite .wing { animation: none; transform: rotate(-38deg); transition: transform .2s ease-out; }
+.unit.aiming .sprite .tail { animation: none; transform: rotate(-18deg) translateY(-6%); transition: transform .2s ease-out; }
+.unit.recoil .sprite .arm { transform-origin: 20% 80%; transform: translateX(6%) rotate(10deg); transition: transform .08s; }
+.unit.recoil .sprite .tail { transform: rotate(12deg); }
+.unit.windup .sprite .arm { transform-origin: 20% 80%; transform: rotate(-55deg); transition: transform .12s ease-out; }
+.unit.windup .sprite .head { animation: none; transform: translateX(-6%); }
+.unit.swing .sprite .arm { transform-origin: 20% 80%; transform: rotate(80deg); transition: transform .09s ease-in; }
+.units-layer .unit.lunge.swing, .unit.lunge.swing { transition: transform .1s cubic-bezier(.6, 0, 1, 1); }
+.units-layer .unit.lunge.windup, .units-layer .unit.lunge.aiming { transition: transform .16s ease-out; }
+@media (prefers-reduced-motion: reduce) { .shot, .slash, .beam, .release { display: none; } }
+.shot-spark.sky .trail { width: 260%; height: 34%; background: linear-gradient(to right, transparent, #fff8c0); filter: none; box-shadow: 0 0 10px 3px var(--eg, #ffd400); }
