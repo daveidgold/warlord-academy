@@ -1,9 +1,10 @@
 import { ANIMALS, UnitDef } from '../data/units';
 import { baseDefFor, levelFor, variantOf } from '../growth';
-import { EQUIP_SLOTS, EquipSlot, applyGear, buy, canBuy, canCraft, canEquip, canUpgrade, count, craft, ensureGear, equip, maxMp, upgrade } from '../gear/gear';
+import { EQUIP_SLOTS, EquipSlot, afterPaying, applyGear, buy, canBuy, canCraft, canEquip, canUpgrade, canUpgradeItem, count, craft, ensureGear, equip, maxMp, upgrade, upgradeItem } from '../gear/gear';
 import { BASE_MP, ITEMS, ITEM_LIST, Item, StatKey } from '../gear/items';
 import { Save, store } from '../state';
-import { h, modal, mount } from '../ui';
+import { confetti, h, modal, mount } from '../ui';
+import { sfx } from '../sfx';
 
 type Tab = 'team' | 'bag' | 'craft' | 'shop';
 let tab: Tab = 'team';
@@ -127,6 +128,92 @@ function bagTab(s: Save, change: (m?: string) => void): HTMLElement {
       : [h('p', { class: 'sub' }, 'Your bag is empty. Craft or buy something!')]));
 }
 
+type Cost = NonNullable<Item['recipe']>;
+const RES_ICON = { gold: '💰', wood: '🪵', herbs: '🌿', iron: '⛓️' } as const;
+const RES_NAME = { gold: 'gold', wood: 'wood', herbs: 'herbs', iron: 'iron' } as const;
+
+/** Stat lines "⚔️ 1 → 3" comparing two items (or nothing → item). */
+function compareRows(from: Item | undefined, to: Item): HTMLElement {
+  const rows = ORDER.filter((k) => from?.stats[k] || to.stats[k]).map((k) => {
+    const a = from?.stats[k] ?? 0, b = to.stats[k] ?? 0;
+    return h('div', { class: 'cmp-row' }, h('span', {}, STAT_ICON[k]),
+      from ? h('span', { class: 'cmp-old' }, fmt(a)) : null, from ? h('span', {}, '➜') : null,
+      h('b', { class: b > a ? 'up' : b < a ? 'down' : '' }, fmt(b)));
+  });
+  return h('div', { class: 'cmp' }, ...rows);
+}
+
+interface Checkout { verb: 'Buy' | 'Craft' | 'Upgrade'; item: Item; from?: Item; cost: Cost; who?: string; doIt: () => boolean; equipNow?: boolean }
+
+/** Step 1: show what you get and what it costs, and ask before paying. */
+function checkout(s: Save, c: Checkout, change: (m?: string) => void): void {
+  sfx.click();
+  const m = modal();
+  const pay = afterPaying(s, c.cost);
+  const ok = pay.every((p) => p.have >= p.pay);
+  m.el.classList.add('checkout');
+  m.el.append(
+    h('h3', {}, '🧾 Checkout'),
+    h('div', { class: 'co-item' },
+      c.from ? h('span', { class: 'big-emoji' }, c.from.emoji) : null,
+      c.from ? h('span', { class: 'co-arrow' }, '➜') : null,
+      h('span', { class: 'big-emoji' }, c.item.emoji),
+      h('div', {},
+        h('b', {}, c.from ? `${c.from.name} ➜ ${c.item.name}` : c.item.name),
+        h('div', { class: 'sub' }, c.verb === 'Upgrade' ? `Upgrade${c.who ? ' for ' + c.who : ''}. Your old one turns into this.`
+          : c.verb === 'Craft' ? 'Make a brand new one at the forge.' : 'Buy it from the shop.'))),
+    compareRows(c.from, c.item),
+    h('div', { class: 'co-bill' },
+      h('div', { class: 'co-bill-head' }, h('span', {}, 'You pay'), h('span', {}, 'You have'), h('span', {}, 'Left after')),
+      ...pay.map((p) => h('div', { class: 'co-line' + (p.have < p.pay ? ' short' : '') },
+        h('span', {}, `${RES_ICON[p.key]} ${p.pay} ${RES_NAME[p.key]}`),
+        h('span', {}, String(p.have)),
+        h('b', {}, p.have >= p.pay ? String(p.have - p.pay) : `need ${p.pay - p.have} more`)))),
+    h('div', { class: 'row' },
+      h('button', { onclick: () => m.close() }, '✖ Not now'),
+      h('button', { class: 'primary', disabled: !ok, onclick: () => {
+        m.close();
+        if (!c.doIt()) { change('Not enough to pay for that yet.'); return; }
+        change(`${c.verb === 'Upgrade' ? 'Upgraded to' : c.verb === 'Craft' ? 'Crafted' : 'Bought'} ${c.item.name}!`);
+        reveal(s, c, change);
+      } }, `✅ Pay and ${c.verb.toLowerCase()}`)));
+}
+
+/** Step 2: the "you got it" moment, with a chance to equip new gear right away. */
+function reveal(s: Save, c: Checkout, change: (m?: string) => void): void {
+  sfx.victory();
+  confetti(24);
+  const m = modal();
+  m.el.classList.add('reveal');
+  const sparkles = ['✨', '⭐', '✨', '💫', '⭐', '✨'].map((e, i) => {
+    const sp = h('span', { class: 'chest-sparkle' }, e);
+    sp.style.left = `${8 + i * 16}%`;
+    sp.style.animationDelay = `${0.25 + i * 0.08}s`;
+    return sp;
+  });
+  const fresh = c.item.slot !== 'potion' && !c.equipNow;
+  const takers = fresh ? members(s).filter((mb) => canEquip(c.item, mb.id)) : [];
+  m.el.append(
+    h('div', { class: 'reveal-stage' },
+      h('div', { class: 'reveal-ring' }),
+      c.from ? h('span', { class: 'reveal-old' }, c.from.emoji) : null,
+      h('span', { class: 'reveal-item' + (c.from ? ' late' : '') }, c.item.emoji),
+      ...sparkles),
+    h('h2', { class: 'chest-title' }, c.verb === 'Upgrade' ? `⬆️ Now it's a ${c.item.name}!` : `🎁 You got: ${c.item.name}!`),
+    compareRows(c.from, c.item),
+    h('div', { class: 'fact' }, `📜 ${c.item.fact}`),
+    ...(takers.length ? [h('p', { class: 'sub' }, 'Who should use it? (It only helps once someone has it on.)')] : []),
+    h('div', { class: 'row wrap' },
+      ...takers.map((mb) => {
+        const now = s.equipment?.[mb.id]?.[c.item.slot as EquipSlot];
+        return h('button', { class: 'primary', onclick: () => {
+          equip(s, mb.id, c.item.slot as EquipSlot, c.item.id); m.close(); sfx.correct();
+          change(`${mb.def.name} equipped ${c.item.name}!`);
+        } }, `${mb.def.emoji} Give to ${mb.def.name}${now ? ` (swap ${ITEMS[now].emoji})` : ''}`);
+      }),
+      h('button', { class: takers.length ? '' : 'primary', onclick: () => m.close() }, takers.length ? '🎒 Keep in bag' : '🎉 Awesome!')));
+}
+
 function craftTab(s: Save, change: (m?: string) => void): HTMLElement {
   const ups: Node[] = [];
   for (const { id, def } of members(s)) {
@@ -134,28 +221,43 @@ function craftTab(s: Save, change: (m?: string) => void): HTMLElement {
       const cur = s.equipment?.[id]?.[slot];
       const next = cur ? ITEMS[ITEMS[cur].upgradesTo ?? ''] : undefined;
       if (!cur || !next) continue;
-      ups.push(h('div', { class: 'card item-card' },
-        h('b', {}, `${def.emoji} ${def.name}: ${ITEMS[cur].emoji} ${ITEMS[cur].name} → ${next.emoji} ${next.name}`),
-        h('div', { class: 'sub' }, `${statText(next)} · cost ${costText(next.recipe ?? {})}`),
-        h('button', { class: 'primary', disabled: !canUpgrade(s, id, slot), onclick: () => {
-          if (upgrade(s, id, slot)) change(`${def.name} upgraded to ${next.name}!`);
-        } }, '⬆️ Upgrade')));
+      ups.push(upCard(`${def.emoji} ${def.name}: `, ITEMS[cur], next, canUpgrade(s, id, slot), () =>
+        checkout(s, { verb: 'Upgrade', item: next, from: ITEMS[cur], cost: next.recipe ?? {}, who: def.name, equipNow: true,
+          doIt: () => upgrade(s, id, slot) }, change)));
     }
   }
+  for (const it of ITEM_LIST) {
+    const next = it.upgradesTo ? ITEMS[it.upgradesTo] : undefined;
+    if (!next || count(s, it.id) < 1) continue;
+    ups.push(upCard(`🎒 In bag (×${count(s, it.id)}): `, it, next, canUpgradeItem(s, it.id), () =>
+      checkout(s, { verb: 'Upgrade', item: next, from: it, cost: next.recipe ?? {}, doIt: () => upgradeItem(s, it.id) }, change)));
+  }
   return h('div', {},
-    h('h3', {}, '⬆️ Upgrade equipped gear'),
-    h('div', { class: 'gear-grid' }, ...(ups.length ? ups : [h('p', { class: 'sub' }, 'Nothing equipped can be upgraded yet.')])),
+    h('h3', {}, '⬆️ Upgrade your gear'),
+    h('p', { class: 'sub' }, 'Upgrading turns gear you already have into a stronger one.'),
+    h('div', { class: 'gear-grid' }, ...(ups.length ? ups : [h('p', { class: 'sub' }, 'Nothing you own can be upgraded yet.')])),
     h('h3', {}, '🔨 Recipes'),
+    h('p', { class: 'sub' }, 'Crafting makes a brand new item for your bag.'),
     h('div', { class: 'gear-grid' }, ...ITEM_LIST.filter((it) => it.recipe).map((it) =>
       itemCard(it, [
         h('div', { class: 'sub' }, `Cost: ${costText(it.recipe!)}`),
-        h('button', { class: 'primary', disabled: !canCraft(s, it.id), onclick: () => { if (craft(s, it.id)) change(`Crafted ${it.name}!`); } }, '🔨 Craft'),
+        h('button', { class: 'primary', disabled: !canCraft(s, it.id), onclick: () =>
+          checkout(s, { verb: 'Craft', item: it, cost: it.recipe!, doIt: () => craft(s, it.id) }, change) }, '🔨 Craft…'),
       ], count(s, it.id)))));
+}
+
+function upCard(label: string, from: Item, next: Item, can: boolean, go: () => void): HTMLElement {
+  return h('div', { class: 'card item-card' },
+    h('b', {}, label, `${from.emoji} ${from.name} ➜ ${next.emoji} ${next.name}`),
+    compareRows(from, next),
+    h('div', { class: 'sub' }, `Cost: ${costText(next.recipe ?? {})}`),
+    h('button', { class: 'primary', disabled: !can, onclick: go }, '⬆️ Upgrade…'));
 }
 
 function shopTab(s: Save, change: (m?: string) => void): HTMLElement {
   return h('div', { class: 'gear-grid' }, ...ITEM_LIST.map((it) =>
     itemCard(it, [
-      h('button', { class: 'primary', disabled: !canBuy(s, it.id), onclick: () => { if (buy(s, it.id)) change(`Bought ${it.name}.`); } }, `Buy 💰 ${it.price}`),
+      h('button', { class: 'primary', disabled: !canBuy(s, it.id), onclick: () =>
+        checkout(s, { verb: 'Buy', item: it, cost: { gold: it.price }, doIt: () => buy(s, it.id) }, change) }, `Buy 💰 ${it.price}…`),
     ], count(s, it.id))));
 }

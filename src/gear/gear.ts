@@ -104,6 +104,27 @@ export function upgrade(s: Save, unitId: string, slot: EquipSlot): boolean {
   return true;
 }
 
+export const canUpgradeItem = (s: Save, itemId: string): boolean => {
+  const next = ITEMS[itemId]?.upgradesTo;
+  return count(s, itemId) > 0 && !!next && canCraft(s, next);
+};
+
+/** Upgrade one copy of an item that is sitting in the bag. */
+export function upgradeItem(s: Save, itemId: string): boolean {
+  if (!canUpgradeItem(s, itemId)) return false;
+  const next = ITEMS[itemId].upgradesTo!;
+  spend(s, ITEMS[next].recipe!);
+  add(s, itemId, -1);
+  add(s, next, 1);
+  return true;
+}
+
+/** Gold and supplies after paying a cost (for the checkout screen). */
+export function afterPaying(s: Save, c: Cost): { key: 'gold' | 'wood' | 'herbs' | 'iron'; have: number; pay: number }[] {
+  const have = { gold: s.gold, wood: s.supplies.wood, herbs: s.supplies.herbs, iron: s.supplies.iron };
+  return (['gold', 'wood', 'herbs', 'iron'] as const).filter((k) => c[k]).map((k) => ({ key: k, have: have[k], pay: c[k]! }));
+}
+
 export const canBuy = (s: Save, itemId: string): boolean => !!ITEMS[itemId] && s.gold >= ITEMS[itemId].price;
 
 export function buy(s: Save, itemId: string): boolean {
