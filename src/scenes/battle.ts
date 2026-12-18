@@ -14,6 +14,7 @@ import { ask } from './question';
 import { count, ensureGear } from '../gear/gear';
 import { XP, jobOf, levelFor, unitDefFor, variantOf } from '../growth';
 import { hasSprite, spriteSvg } from '../art/sprites';
+import { heroPortrait } from '../art/portraits';
 import { HERB_POTION, MP_TONIC, ITEMS } from '../gear/items';
 import { FOCUS_GAIN, getMp, mpMax, setMp, teamIds } from '../mp';
 import { dist } from '../battle/logic';
@@ -83,6 +84,9 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   }
   const artFor = (u: Unit) => (fancy && hasSprite(u.def.id)
     ? spriteSvg(u.def.id, { role: save.heroRole ?? 'squire', job: u.team === 'ally' && u.key ? jobOf(save, u.key).id : undefined, grown: !!save.flags?.grownUp }) : '');
+  /** Picture for the question card: the hero's storybook portrait, or the animal's sprite. */
+  const whoArt = (u: Unit) => (!fancy ? '' : u.def.id === 'hero' && u.team === 'ally'
+    ? heroPortrait(u.key ? jobOf(save, u.key).id : save.heroRole ?? 'squire', !!save.flags?.grownUp) : artFor(u));
   /** Face left or right. Enemies start facing left. */
   const face = (u: Unit, dx: number) => {
     const el = sprites.get(u.uid);
@@ -617,7 +621,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       if (choice === 'power') {
         sfx.power();
         const q = pickFor(Math.random, save);
-        ({ right, hinted } = await ask(q, u.def.power.name, tutorHooks(save, q, { place: 'battle', land: save.country, move: u.def.power.name })));
+        ({ right, hinted } = await ask(q, u.def.power.name, tutorHooks(save, q, { place: 'battle', land: save.country, move: u.def.power.name }), whoArt(u)));
         asked++;
         if (right) { correct++; xp[u.key!] += XP.correct; gainMp(u, 1); }
         recordFor(save, q, right);

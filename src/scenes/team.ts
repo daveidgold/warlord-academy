@@ -7,6 +7,7 @@ import { ITEMS } from '../gear/items';
 import { ensureGear } from '../gear/gear';
 import { TEAM_MAX, activeTeam, mpMax, toggleTeam } from '../mp';
 import { hasSprite, spriteSvg } from '../art/sprites';
+import { heroPortrait } from '../art/portraits';
 import { settings } from '../settings';
 import { sfx } from '../sfx';
 import { Save, store } from '../state';
@@ -25,7 +26,8 @@ function portrait(s: Save, id: string, big = false): HTMLElement {
   const fancy = settings().graphics !== 'simple' && hasSprite(id);
   return fancy
     ? h('span', { class: `portrait${big ? ' big' : ''}`, style: v?.filter ? `filter:${v.filter}` : '',
-      html: spriteSvg(id, { role: jobOf(s, id).id, job: jobOf(s, id).id, grown: !!s.flags?.grownUp }) })
+      html: big && id === 'hero' ? heroPortrait(jobOf(s, id).id, !!s.flags?.grownUp)
+        : spriteSvg(id, { role: jobOf(s, id).id, job: jobOf(s, id).id, grown: !!s.flags?.grownUp }) })
     : h('span', { class: `portrait emoji${big ? ' big' : ''}`, style: v?.filter ? `filter:${v.filter}` : '' }, emoji);
 }
 
