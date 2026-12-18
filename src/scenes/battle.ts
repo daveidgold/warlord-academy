@@ -380,7 +380,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const pt = (u: Unit, lift = 0.5, fwd = 0, toward?: Unit): Pt => {
     const p = project(u.x, u.y), s = p.w / tileBase();
     const size = (sprites.get(u.uid)?.offsetWidth || tileBase()) * s;
-    const dir = toward ? Math.sign(project(toward.x, toward.y).x - p.x) || 1 : 1;
+    const dir = toward ? (sprites.get(u.uid)?.classList.contains('face-left') ? -1 : 1) : 1;
     return { x: p.x + dir * fwd * size, y: p.y + size * 0.1 - lift * size, s };
   };
   /** What a ranged attacker throws: archers loose arrows, scorpions fire stings, birds flick feathers, casters zap. */
@@ -462,10 +462,16 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     const kind = shotKind(u);
     face(u, target.x - u.x);
     await windUp(u, target, power ? 380 : 260, 'aiming');
-    el.classList.remove('lunge', 'aiming');
+    // stay pulled back while letting go, so the shot leaves from where the shooter is drawn
+    el.classList.remove('aiming');
     el.classList.add('recoil');
     setTimeout(() => el.classList.remove('recoil'), 220);
-    const from = kind === 'sting' ? pt(u, 0.8, -0.15, target) : pt(u, 0.55, 0.3, target), to = pt(target, 0.45);
+    const back = (p: Pt): Pt => {
+      const t = project(u.x - Math.sign(target.x - u.x) * 0.1, u.y - Math.sign(target.y - u.y) * 0.1), o = project(u.x, u.y);
+      return { ...p, x: p.x + t.x - o.x, y: p.y + t.y - o.y };
+    };
+    const from = back(kind === 'sting' ? pt(u, 0.8, -0.15, target) : pt(u, 0.55, 0.3, target)), to = pt(target, 0.45);
+    setTimeout(() => el.classList.remove('lunge'), 120);
     puff(layer, from, 'release-' + kind);
     sfx.shoot();
     if (power?.effect === 'area' && kind === 'arrow') {
