@@ -5,6 +5,8 @@ export interface Settings {
   voiceDialogue: boolean;
   /** Voice chosen for reading questions; empty means pick the calmest automatically. */
   voiceName: string;
+  /** Recorded neural voices, or the device's own voices. */
+  voiceMode: 'recorded' | 'device';
   /** How clever enemies are. */
   aiLevel: 'smart' | 'easy';
   graphics: 'fancy' | 'simple';
@@ -12,7 +14,7 @@ export interface Settings {
 }
 
 const KEY = 'warlord-academy-settings';
-const defaults: Settings = { sound: true, autoRead: false, voiceDialogue: true, voiceName: '', aiLevel: 'smart', graphics: 'fancy', camera: true };
+const defaults: Settings = { sound: true, autoRead: false, voiceDialogue: true, voiceName: '', voiceMode: 'recorded', aiLevel: 'smart', graphics: 'fancy', camera: true };
 
 let current: Settings = (() => {
   try {

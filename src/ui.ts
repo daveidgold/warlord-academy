@@ -1,7 +1,7 @@
 import type { Line } from './data/world';
 import { characterFor } from './data/characters';
 import { reducedMotion, settings, setSetting } from './settings';
-import { canSpeak, speak, stopSpeaking } from './speech';
+import { canSpeakAny, speak, stopSpeaking } from './speech';
 import { CAST, CAST_SPRITE, heroPortrait, personPortrait } from './art/portraits';
 import { spriteSvg } from './art/sprites';
 
@@ -67,7 +67,7 @@ export function dialogue(input: Line[], host: HTMLElement = root()): Promise<voi
     const text = h('div', { class: 'text', 'aria-live': 'polite' });
     const replies = h('div', { class: 'replies' });
     const hint = h('div', { class: 'hint' }, 'tap to continue ▸');
-    const voiceBtn = canSpeak()
+    const voiceBtn = canSpeakAny()
       ? h('button', { class: 'small voice-toggle', 'aria-label': 'Character voices on or off', onclick: (e: Event) => {
           e.stopPropagation();
           setSetting('voiceDialogue', !settings().voiceDialogue);

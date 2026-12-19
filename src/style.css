@@ -956,3 +956,6 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 .units-layer .unit.lunge.windup, .units-layer .unit.lunge.aiming { transition: transform .16s ease-out; }
 @media (prefers-reduced-motion: reduce) { .shot, .slash, .beam, .release { display: none; } }
 .shot-spark.sky .trail { width: 260%; height: 34%; background: linear-gradient(to right, transparent, #fff8c0); filter: none; box-shadow: 0 0 10px 3px var(--eg, #ffd400); }
+
+/* Selected option in a row of toggle buttons. */
+button.small.on { outline: 2px solid #f2c14e; outline-offset: 1px; }
