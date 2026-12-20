@@ -8,8 +8,8 @@ export interface ClipVoice {
   /** Kokoro voice id, like af_heart. a = American, b = British, f/m = female/male. */
   kokoro: string;
   speed: number;
-  /** Post effect: deep/deeper lower the pitch, small raises it, magic adds an echo, monster is deeper with an echo. */
-  fx?: 'deep' | 'deeper' | 'small' | 'magic' | 'monster' | 'stone';
+  /** Post effect: deep/deeper lower the pitch, small raises it, young raises it a little, magic adds an echo, monster is deeper with an echo. */
+  fx?: 'deep' | 'deeper' | 'small' | 'young' | 'magic' | 'monster' | 'stone';
 }
 
 export const VOICES = {
@@ -20,7 +20,7 @@ export const VOICES = {
   wolf: { kokoro: 'am_fenrir', speed: 0.95, fx: 'deep' },
   wolfCaptain: { kokoro: 'am_onyx', speed: 0.85, fx: 'deep' },
   bear: { kokoro: 'am_michael', speed: 0.85, fx: 'deep' },
-  hero: { kokoro: 'af_sky', speed: 1.0, fx: 'small' },
+  hero: { kokoro: 'am_echo', speed: 1.08, fx: 'young' },
   squirrel: { kokoro: 'af_bella', speed: 1.05, fx: 'small' },
   trader: { kokoro: 'am_eric', speed: 0.95 },
   stone: { kokoro: 'bm_lewis', speed: 0.8, fx: 'stone' },
@@ -39,7 +39,7 @@ export const VOICES = {
   porcupine: { kokoro: 'af_sarah', speed: 1.0, fx: 'small' },
   ibex: { kokoro: 'am_liam', speed: 1.0 },
   dolphin: { kokoro: 'af_sky', speed: 1.05, fx: 'small' },
-  snake: { kokoro: 'am_echo', speed: 0.95 },
+  snake: { kokoro: 'am_adam', speed: 0.95 },
   lion: { kokoro: 'am_michael', speed: 0.8, fx: 'deeper' },
   warlord: { kokoro: 'am_onyx', speed: 0.75, fx: 'monster' },
   warlordAngry: { kokoro: 'am_fenrir', speed: 0.8, fx: 'monster' },

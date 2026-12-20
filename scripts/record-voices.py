@@ -28,6 +28,7 @@ FX = {
     'deep': pitch(0.88),
     'deeper': pitch(0.8),
     'small': pitch(1.15),
+    'young': pitch(1.08),
     'magic': pitch(0.94) + ',aecho=0.8:0.6:50|110:0.22|0.12',
     'monster': pitch(0.75) + ',aecho=0.8:0.7:70|140:0.3|0.2',
     'stone': pitch(0.88) + ',aecho=0.8:0.75:90|180:0.3|0.2',
