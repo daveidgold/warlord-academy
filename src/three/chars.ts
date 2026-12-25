@@ -622,14 +622,14 @@ function flatten(g: THREE.Group) {
  * so a whole team costs a few hundred draw calls instead of a few thousand. Named groups
  * (weapon, shield, eye, tail...) stay as they are, so the rig still moves the same.
  */
-function compact(root: THREE.Object3D) {
+export function compact(root: THREE.Object3D) {
   const parents: THREE.Object3D[] = [];
   root.traverse((o) => { if (!(o as THREE.Mesh).isMesh) parents.push(o); });
   for (const g of parents) {
     const buckets = new Map<string, THREE.Mesh[]>();
     for (const c of g.children) {
       const m = c as THREE.Mesh;
-      if (!m.isMesh || m.children.length || Array.isArray(m.material) || !m.visible) continue;
+      if (!m.isMesh || m.name || m.children.length || Array.isArray(m.material) || !m.visible) continue;
       const key = `${(m.material as THREE.Material).uuid}|${m.geometry.index ? 1 : 0}|${m.castShadow ? 1 : 0}`;
       const list = buckets.get(key) ?? []; list.push(m); buckets.set(key, list);
     }

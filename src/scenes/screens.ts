@@ -266,7 +266,7 @@ function settingsCard(rerender: () => void): HTMLElement {
       h('button', { class: smart ? 'primary' : '', onclick: () => { setSetting('aiLevel', 'smart'); rerender(); } }, 'Smart'),
       h('button', { class: !smart ? 'primary' : '', onclick: () => { setSetting('aiLevel', 'easy'); rerender(); } }, 'Easy')),
     h('h3', {}, '🎨 Battle graphics'),
-    h('p', { class: 'sub' }, settings().graphics === 'simple' ? 'Simple: flat board, best for older devices.' : settings().graphics === 'classic' ? 'Classic: the tilted board with drawn cartoon animals.' : '3D: a real 3D battlefield you can turn by dragging, with 3D characters.'),
+    h('p', { class: 'sub' }, settings().graphics === 'simple' ? 'Simple: flat board, best for older devices.' : settings().graphics === 'classic' ? 'Classic: the tilted board with drawn cartoon animals.' : '3D: a 3D world map and battlefield with 3D characters. Drag to turn the battle camera.'),
     h('div', { class: 'row' },
       h('button', { class: settings().graphics === 'fancy' ? 'primary' : '', onclick: () => { setSetting('graphics', 'fancy'); rerender(); } }, '3D'),
       h('button', { class: settings().graphics === 'classic' ? 'primary' : '', onclick: () => { setSetting('graphics', 'classic'); rerender(); } }, 'Classic'),

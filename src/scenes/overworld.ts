@@ -12,6 +12,7 @@ import { reducedMotion, settings } from '../settings';
 import { groundSvg, poiArt, propsFor } from '../art/world';
 import { lifeFor } from '../art/life';
 import { sfx } from '../sfx';
+import { createOverworldView, OverworldView } from '../three/overworld';
 import { Save, store } from '../state';
 import { dialogue, h, modal, mount, setHeroLook, setHeroName, wait } from '../ui';
 import { gearScreen } from './gear';
@@ -135,6 +136,22 @@ export function overworld(s: Save): void {
     world.append(...life.world);
     viewport.append(...life.view);
   }
+  // 3D land: drawn behind the map's own tiles, which still handle taps and walking
+  let view: OverworldView | null = null;
+  if (fancy && settings().graphics === 'fancy') {
+    view = createOverworldView({
+      host: viewport, def, reduced: reducedMotion(), partner: partnerId,
+      hero: { ...(s.equipment?.hero ?? {}), job: jobOf(s, 'hero').id },
+      places: POIS.map((p) => {
+        const wp = placeById(p.place);
+        const locked = wp ? !isOpen(s, wp) : false;
+        const done = (p.kind === 'battle' && s.cleared.includes(p.place!)) || (p.kind === 'chest' && !!s.opened?.includes(p.id));
+        return { poi: p, locked, done, label: (p.kind === 'chest' && done ? 'Opened' : p.name) + (locked ? ' 🔒' : done ? ' ✓' : '') };
+      }),
+      tile: (x, y) => world.querySelector(`.ow-tile[data-x="${x}"][data-y="${y}"]`),
+    });
+    if (view) viewport.classList.add('three');
+  }
   const toast = h('div', { class: 'ow-toast', hidden: true });
 
   const mpRow = h('div', { class: 'mp-row' }, ...teamIds(s).map((id) => {
@@ -172,6 +189,7 @@ export function overworld(s: Save): void {
     place(player, pos.x, pos.y);
     place(partner, partnerPos.x, partnerPos.y);
     player.style.setProperty('--face', String(facing));
+    view?.actors(pos, partnerPos);
     if (fancy) {
       player.style.zIndex = String((pos.y + 1) * 10 + 3);
       partner.style.zIndex = String((partnerPos.y + 1) * 10 + 2);
@@ -194,6 +212,7 @@ export function overworld(s: Save): void {
   let alive = true;
   const leave = () => {
     alive = false;
+    view?.dispose();
     window.removeEventListener('resize', onResize);
     document.removeEventListener('keydown', onKey);
     s.posBy = { ...s.posBy, [def.country]: { ...pos } };

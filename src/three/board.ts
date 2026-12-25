@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 export const STEP = 0.42; // height of one level of raised ground
 
-interface Look {
+export interface Look {
   grass: string[]; ground: string; hill: string[]; dirt: [string, string]; tuft: string;
   sky: [string, string, string]; fog: string; water: string; leaf: string[]; rock: string;
   tree: 'pine' | 'bamboo' | 'cypress' | 'olive'; cover: 'bush' | 'blossom' | 'column' | 'olive'; flowers: string[];
@@ -35,9 +35,9 @@ const LOOKS: Record<string, Look> = {
   },
 };
 
-const rng = (seed: number) => { let s = seed % 2147483647 || 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
+export const rng = (seed: number) => { let s = seed % 2147483647 || 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
 const mats = new Map<string, THREE.MeshStandardMaterial>();
-const mat = (c: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
+export const mat = (c: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
   const k = c + JSON.stringify(extra);
   let m = mats.get(k);
   if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, ...extra }); mats.set(k, m); }
@@ -57,7 +57,7 @@ export interface BoardBuild {
   look: Look;
 }
 
-function tree(kind: Look['tree'], look: Look, r: () => number, s = 1): THREE.Group {
+export function tree(kind: Look['tree'], look: Look, r: () => number, s = 1): THREE.Group {
   const g = new THREE.Group();
   const leaf = mat(look.leaf[r() > 0.5 ? 1 : 0], { flatShading: true });
   if (kind === 'pine') {
@@ -80,12 +80,12 @@ function tree(kind: Look['tree'], look: Look, r: () => number, s = 1): THREE.Gro
   g.scale.setScalar(s); g.rotation.y = r() * 6;
   return shadowy(g);
 }
-function rock(look: Look, r: () => number, s = 1): THREE.Mesh {
+export function rock(look: Look, r: () => number, s = 1): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3, 0), mat(look.rock, { flatShading: true }));
   m.scale.set(1.1 * s, 0.75 * s, 0.95 * s); m.position.y = 0.15 * s; m.rotation.y = r() * 6;
   return shadowy(m);
 }
-function cover(look: Look, r: () => number): THREE.Group {
+export function cover(look: Look, r: () => number): THREE.Group {
   const g = new THREE.Group();
   if (look.cover === 'bush') for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18 + r() * 0.06, 1), mat('#4a8a36', { flatShading: true })); b.position.set((r() - 0.5) * 0.5, 0.15, (r() - 0.5) * 0.5); g.add(b); }
   if (look.cover === 'blossom') {
@@ -198,3 +198,4 @@ export function skyTexture(theme: string | undefined): THREE.Texture {
   return t;
 }
 export const fogColor = (theme: string | undefined) => (LOOKS[theme ?? 'ironhold'] ?? LOOKS.ironhold).fog;
+export const lookOf = (theme: string | undefined): Look => LOOKS[theme ?? 'ironhold'] ?? LOOKS.ironhold;
