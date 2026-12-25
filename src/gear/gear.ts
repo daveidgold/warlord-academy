@@ -150,12 +150,14 @@ export function ensureGear(s: Save): void {
     const wizard = s.jobs?.hero === 'mage';
     s.equipment = { ...(s.equipment ?? {}), hero: wizard
       ? { weapon: 'apprentice_staff', armor: 'apprentice_robe' } : { weapon: 'wooden_sword', armor: 'padded_vest' } };
-  } else if (!s.flags?.magicGift) {
-    // Games started before magic gear get a first staff and robe, so the Wizard job can be tried right away.
+  }
+  // Games started before magic gear get a first staff and robe, so the Wizard job can be tried right away.
+  // New games always have a chosen hero job and set the flag before this point.
+  if (!s.flags?.magicGift) {
     add(s, 'apprentice_staff', 1);
     add(s, 'apprentice_robe', 1);
+    s.flags = { ...s.flags, magicGift: true };
   }
-  if (!s.flags?.magicGift) s.flags = { ...s.flags, magicGift: true };
   s.equipment ??= {};
 }
 

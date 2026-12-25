@@ -595,7 +595,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     if (right || !s.again) u.mp = Math.max(0, (u.mp ?? 0) - s.mp);
     if (right) gainMp(u, 1);
     draw();
-    if (s.behind && stepBehind(b, u, target)) draw();
+    if (right && s.behind && stepBehind(b, u, target)) draw();
     const effect: Effect = s.area || s.chain ? 'area' : s.stun ? 'stun' : s.pierce ? 'pierce' : 'none';
     if (s.dmg && s.aim === 'enemy') await animateAttack(u, target, { name: s.name, desc: s.desc, effect, element: s.element, spirit: s.spirit?.emoji });
     else {
@@ -896,45 +896,42 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   }
   await dialogue(def.intro, screen);
 
+  /** One whole turn. Borrowed turns follow the same guard and effect rules, but skip the once-a-round passive bonuses. */
+  const takeTurn = async (u: Unit, list: Unit[], fresh = true): Promise<void> => {
+    drawOrder(list, u);
+    showInfo(u);
+    u.guard = false;
+    const ticks = statusStart(u);
+    if (ticks.length) {
+      say(ticks.map((t) => (t.kind === 'heal' ? `🌱 ${u.def.name} regrows ${t.amount} HP.` : `🔥 ${u.def.name} burns for ${t.amount}.`)).join(' '));
+      showHits(ticks);
+      await wait(400);
+    }
+    if (u.stunned) {
+      u.stunned = false;
+      say(`${u.def.name} is stunned and skips a turn.`);
+      statusEnd(u);
+      draw();
+      await wait(600);
+      return;
+    }
+    if (u.team === 'ally') await allyTurn(u, fresh);
+    else await enemyTurn(u);
+    statusEnd(u);
+    draw();
+    clearMarks();
+    await checkPhases();
+  };
+
   while (!outcome(b)) {
     const list = turnOrder(b);
     for (const u of list) {
       if (u.hp <= 0 || outcome(b)) continue;
-      drawOrder(list, u);
-      showInfo(u);
-      u.guard = false;
-      const ticks = statusStart(u);
-      if (ticks.length) {
-        say(ticks.map((t) => (t.kind === 'heal' ? `🌱 ${u.def.name} regrows ${t.amount} HP.` : `🔥 ${u.def.name} burns for ${t.amount}.`)).join(' '));
-        showHits(ticks);
-        await wait(400);
-      }
-      if (u.stunned) {
-        u.stunned = false;
-        say(`${u.def.name} is stunned and skips a turn.`);
-        statusEnd(u);
-        draw();
-        await wait(600);
-        continue;
-      }
-      if (u.team === 'ally') await allyTurn(u);
-      else await enemyTurn(u);
-      statusEnd(u);
-      draw();
-      clearMarks();
-      await checkPhases();
+      await takeTurn(u, list);
       // Borrowed Time: the chosen friend goes again before anyone else.
-      while (extraTurn && !outcome(b)) {
-        const again: Unit = extraTurn;
-        extraTurn = null;
-        if (again.hp <= 0) break;
-        drawOrder(list, again);
-        showInfo(again);
-        await allyTurn(again, false);
-        clearMarks();
-        await checkPhases();
-      }
+      const again = extraTurn as Unit | null;
       extraTurn = null;
+      if (again && again.hp > 0 && !outcome(b)) await takeTurn(again, list, false);
     }
     // End of a full round: knocked-out teammates get closer to falling.
     for (const u of b.units) {

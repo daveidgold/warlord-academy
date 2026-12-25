@@ -86,7 +86,7 @@ export function resolveSkill(
   const out: SkillResult = { hits: [], statused: [], pushed: [] };
   if (s.aim === 'fallen') {
     revive(target, o.right);
-    if (o.right) target.hp = Math.max(target.hp, Math.round(target.maxHp * (s.heal ?? 0.5)));
+    target.hp = Math.max(1, Math.round(target.maxHp * (s.heal ?? 0.5) * pow));
     out.hits.push({ target, amount: target.hp, kind: 'heal' });
     return out;
   }
@@ -94,7 +94,7 @@ export function resolveSkill(
   if (s.dmg) {
     const near = s.pack ? friends(b, u).filter((f) => f !== u && dist(f, target) === 1).length * s.pack : 0;
     for (const t of list) {
-      out.hits.push(landHit(b, u, t, (s.dmg + near) * pow, { pierce: s.pierce, magic: !!s.element, rng: o.rng }));
+      out.hits.push(landHit(b, u, t, (s.dmg + near) * pow, { pierce: o.right && s.pierce, magic: !!s.element, rng: o.rng }));
       if (!o.right || t.hp <= 0) continue;
       if (s.status) { addStatus(t, s.status, s.turns ?? 2); out.statused.push(t); }
       if (s.stun) t.stunned = true;
@@ -107,10 +107,11 @@ export function resolveSkill(
   }
   for (const t of list) {
     if (s.heal) {
-      const amount = Math.min(t.maxHp - t.hp, Math.ceil(t.maxHp * s.heal * pow) + (s.element ? Math.floor((u.def.mag ?? 0) / 2) : 0));
+      const amount = Math.min(t.maxHp - t.hp, Math.ceil((t.maxHp * s.heal + (s.element ? (u.def.mag ?? 0) / 2 : 0)) * pow));
       if (amount > 0) { t.hp += amount; out.hits.push({ target: t, amount, kind: 'heal' }); }
     }
-    if (s.status) { addStatus(t, s.status, o.right ? s.turns ?? 2 : 1); out.statused.push(t); }
+    // The turn being used right now doesn't count for the one using the skill.
+    if (s.status) { addStatus(t, s.status, (o.right ? s.turns ?? 2 : 1) + (t === u ? 1 : 0)); out.statused.push(t); }
   }
   if (s.again && o.right) out.again = target;
   return out;

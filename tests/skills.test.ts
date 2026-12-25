@@ -81,7 +81,9 @@ describe('wizard start and magic gear', () => {
   it('a new wizard starts with a staff and robe, and the staff suits the job', () => {
     const s = newSave('Gio', 'fox');
     expect(setJob(s, 'hero', 'mage')).toBe(true);
+    s.flags = { magicGift: true }; // set by New Game
     ensureGear(s);
+    expect(s.inventory!.apprentice_staff).toBeUndefined();
     expect(s.equipment!.hero).toEqual({ weapon: 'apprentice_staff', armor: 'apprentice_robe' });
     expect(unitDefFor(s, 'hero').mag).toBe(4); // staff 2 + favourite 2
     equip(s, 'hero', 'weapon', undefined);
@@ -148,6 +150,25 @@ describe('using skills', () => {
     expect(skillTargets(b, u, sk('borrowed_time'))).toEqual([f]);
     expect(resolveSkill(b, u, f, sk('borrowed_time'), { right: true }).again).toBe(f);
     expect(resolveSkill(b, u, f, sk('borrowed_time'), { right: false }).again).toBeUndefined();
+  });
+});
+
+describe('a miss is half strength everywhere', () => {
+  it('revival, healing magic and piercing', () => {
+    const wake = (right: boolean, hinted = false) => { const u = unit(0), f = unit(1, { ...ANIMALS.fox, hp: 100 }, 'ally', 1, 0); f.hp = 0; f.ko = 2; resolveSkill(field([u, f]), u, f, sk('second_dawn'), { right, hinted }); return f.hp; };
+    expect([wake(true), wake(true, true), wake(false)]).toEqual([60, 48, 30]);
+    const mend = (right: boolean) => { const u = unit(0, { ...HERO, mag: 8 }), f = unit(1, { ...ANIMALS.fox, hp: 100 }, 'ally', 1, 0); f.hp = 1; return resolveSkill(field([u, f]), u, f, sk('mend'), { right }).hits[0].amount; };
+    expect([mend(true), mend(false)]).toEqual([54, 27]);
+    const u = unit(0), t = unit(1, tank, 'enemy', 1, 0);
+    expect(resolveSkill(field([u, t]), u, t, sk('moonbeam'), { right: false, rng: () => 0 }).hits[0].blocked).toBe(true);
+  });
+  it('the user gets as many turns of an effect as everyone else', () => {
+    const u = unit(0), b = field([u]); u.hp = 1;
+    resolveSkill(b, u, u, sk('rain_song'), { right: true });
+    statusEnd(u);
+    let ticks = 0;
+    while (u.status?.regen) { ticks += statusStart(u).length; statusEnd(u); }
+    expect(ticks).toBe(3);
   });
 });
 

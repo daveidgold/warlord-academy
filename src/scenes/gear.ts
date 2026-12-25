@@ -1,7 +1,7 @@
 import { ANIMALS, UnitDef } from '../data/units';
-import { baseDefFor, jobOf, levelFor, variantOf } from '../growth';
+import { baseDefFor, jobOf, unitDefFor, levelFor, variantOf } from '../growth';
 import { FAV_BONUS, isMagicWeapon } from '../data/jobs';
-import { EQUIP_SLOTS, EquipSlot, afterPaying, applyGear, buy, canBuy, canCraft, canEquip, canUpgrade, canUpgradeItem, count, craft, ensureGear, equip, maxMp, upgrade, upgradeItem } from '../gear/gear';
+import { EQUIP_SLOTS, EquipSlot, afterPaying, buy, canBuy, canCraft, canEquip, canUpgrade, canUpgradeItem, count, craft, ensureGear, equip, maxMp, upgrade, upgradeItem } from '../gear/gear';
 import { BASE_MP, ITEMS, ITEM_LIST, Item, StatKey } from '../gear/items';
 import { Save, store } from '../state';
 import { confetti, h, modal, mount } from '../ui';
@@ -50,8 +50,13 @@ export function gearScreen(s: Save, back: () => void): void {
     h('div', { class: 'row' }, h('button', { class: 'primary', onclick: back }, '◂ Back'))));
 }
 
-function statBlock(base: UnitDef, eq: Parameters<typeof applyGear>[1]): HTMLElement {
-  const g = applyGear(base, eq);
+type Eq = NonNullable<Save['equipment']>[string];
+/** Real battle stats with this gear on: talents and the favourite-weapon bonus count too. */
+const statsWith = (s: Save, id: string, eq: Eq = {}): UnitDef => unitDefFor({ ...s, equipment: { ...s.equipment, [id]: eq } }, id);
+
+function statBlock(s: Save, id: string): HTMLElement {
+  const eq = s.equipment?.[id];
+  const base = statsWith(s, id), g = statsWith(s, id, eq);
   const cell = (k: StatKey, b: number, total: number) => {
     const d = total - b;
     return h('div', { class: 'stat' }, STAT_ICON[k], ' ', String(total),
@@ -79,19 +84,19 @@ function teamTab(s: Save, change: (m?: string) => void): HTMLElement {
         h('span', { class: `portrait-big tier-${variantOf(s, id)?.tier ?? 'common'}`, style: variantOf(s, id)?.filter ? `filter:${variantOf(s, id)!.filter}` : '' }, def.emoji),
         h('div', {}, h('b', {}, def.name), h('div', { class: 'sub' }, `Lv ${levelFor(s, id)} · ${variantOf(s, id)?.tier !== 'common' && variantOf(s, id) ? variantOf(s, id)!.name + ' · ' : ''}${def.role}`))),
       h('div', { class: 'slots' }, ...slots),
-      statBlock(def, eq));
+      statBlock(s, id));
   }));
 }
 
 function picker(s: Save, unitId: string, def: UnitDef, slot: EquipSlot, change: (m?: string) => void): void {
   const cur = s.equipment?.[unitId]?.[slot];
-  const curDef = applyGear(def, s.equipment?.[unitId]);
+  const curDef = statsWith(s, unitId, s.equipment?.[unitId]);
   const m = modal();
   const close = () => m.close();
   const options = ITEM_LIST.filter((it) => it.slot === slot && canEquip(it, unitId) && (count(s, it.id) > 0));
   const diffs = (it: Item) => {
     const eq = { ...(s.equipment?.[unitId] ?? {}), [slot]: it.id };
-    const next = applyGear(def, eq);
+    const next = statsWith(s, unitId, eq);
     const parts: (Node | string)[] = [];
     (['hp', 'atk', 'def', 'move', 'speed', 'range', 'mag'] as const).forEach((k) => {
       const d = (next[k] ?? 0) - (curDef[k] ?? 0);
@@ -116,7 +121,7 @@ function picker(s: Save, unitId: string, def: UnitDef, slot: EquipSlot, change: 
 
 const favText = (s: Save, unitId: string) => {
   const j = jobOf(s, unitId);
-  return `💛 ${j.name} favourite: +${isMagicWeapon(j.fav) ? `${FAV_BONUS.mag} 🔮` : `${FAV_BONUS.atk} ⚔️`} more`;
+  return `💛 ${j.name} favourite: +${isMagicWeapon(j.fav) ? `${FAV_BONUS.mag} 🔮` : `${FAV_BONUS.atk} ⚔️`} `;
 };
 
 const itemCard = (it: Item, extra: (Node | null)[], owned?: number) =>
