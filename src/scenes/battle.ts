@@ -155,10 +155,24 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const v = key && key !== 'hero' ? variantOf(save, key) : undefined;
       return { model: hasModel(u.def.id) ? u.def.id : undefined, gear: key ? { ...(save.equipment?.[key] ?? {}), job: jobOf(save, key).id } : {}, svg: artFor(u) || undefined, emoji: u.def.emoji, filter: v?.filter };
     };
-    view = createBattleView({
-      stage, b, theme: def.theme, seed: hashId(def.id), tiles, sprites, look: look3d, reduced: reducedMotion(),
-      moved: () => { for (const u of b.units) { const el = sprites.get(u.uid); if (el) pos(el, u.x, u.y); } },
-    });
+    const placeAll = () => { for (const u of b.units) { const el = sprites.get(u.uid); if (el) pos(el, u.x, u.y); } };
+    /** Back to the classic board in the middle of a fight, keeping the battle as it is. */
+    const classicBoard = (redraw = true) => {
+      const v = view; view = null;
+      try { v?.dispose(); } catch { /* its graphics context is already gone */ }
+      stage.querySelector('canvas.board3d')?.remove();
+      stage.classList.remove('three');
+      if (redraw) { placeAll(); draw(); }
+    };
+    try {
+      view = createBattleView({
+        stage, b, theme: def.theme, seed: hashId(def.id), tiles, sprites, look: look3d, reduced: reducedMotion(),
+        moved: placeAll, lost: () => classicBoard(),
+      });
+    } catch (err) {
+      console.warn('3D board failed to start, using the classic board', err);
+      classicBoard(false); // nothing is drawn yet: the first draw below places everyone
+    }
     if (view) stage.classList.add('three');
   }
 

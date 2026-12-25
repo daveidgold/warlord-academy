@@ -11,6 +11,7 @@ import type { Battle, Unit } from '../battle/logic';
 import { buildBoard, fogColor, skyTexture } from './board';
 import { animate, Gear, Rig, Act } from './chars';
 import { MODELS } from './models';
+import { onTap } from './taps';
 
 export interface Look {
   /** Id of a 3D model, if there is one. */
@@ -41,6 +42,8 @@ interface Opts {
   sprites: Map<number, HTMLElement>;
   look: (u: Unit) => Look;
   reduced: boolean;
+  /** The 3D view stopped working mid-battle (its WebGL context was lost): show the classic board again. */
+  lost?: () => void;
   /** Called when the camera moves, so the DOM badges can follow. */
   moved: () => void;
 }
@@ -133,13 +136,23 @@ export function createBattleView(o: Opts): BattleView | null {
   scene.add(board.group);
   const { topY, tx, tz } = board;
 
-  // tile marks: where you can move, what you can hit, who is acting, and what is under the pointer
+  // tile marks: where you can move, what you can hit, which friend you can help, who is acting,
+  // where a tapped enemy could reach, and what is under the pointer
   const markGeo = new THREE.PlaneGeometry(0.9, 0.9);
+  // (not tone-mapped, so the colours stay the bright blue / red / green the game talks about)
+  const markMat = (color: string, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false });
   const markMats = {
-    move: new THREE.MeshBasicMaterial({ color: '#3fb0ff', transparent: true, opacity: 0.55, depthWrite: false }),
-    target: new THREE.MeshBasicMaterial({ color: '#ff4a3a', transparent: true, opacity: 0.6, depthWrite: false }),
-    active: new THREE.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: 0.55, depthWrite: false }),
+    move: markMat('#3fb0ff', 0.55),
+    target: markMat('#ff4a3a', 0.6),
+    help: markMat('#3dff7a', 0.75),
+    active: markMat('#ffd84a', 0.55),
+    danger: markMat('#ff3a2a', 0.9),
   };
+  // the enemy's reach is a red frame, so it never looks like a red "you can hit this" square
+  const frameGeo = new THREE.RingGeometry(0.34, 0.44, 4, 1, Math.PI / 4);
+  /** Which mark a tile shows when it has several: what you can pick first, the enemy's reach last. */
+  const MARK_ORDER = ['target', 'help', 'move', 'active', 'danger'] as const;
+  const PICKABLE = /\b(move|target|help)\b/;
   const marks: THREE.Mesh[][] = [];
   for (let y = 0; y < H; y++) {
     marks.push([]);
@@ -225,20 +238,15 @@ export function createBattleView(o: Opts): BattleView | null {
     const hitT = ray.intersectObjects(board.pick, false)[0];
     return hitT ? (hitT.object.userData as { x: number; y: number }) : null;
   };
-  let down: { x: number; y: number; t: number } | null = null;
-  canvas.addEventListener('pointerdown', (ev) => { down = { x: ev.clientX, y: ev.clientY, t: performance.now() }; });
-  canvas.addEventListener('pointerup', (ev) => {
-    if (!down) return;
-    const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y);
-    down = null;
-    if (moved > 8) return; // that was a camera drag
+  // a tap picks a tile; drags, pinches and two-finger turns only move the camera
+  onTap(canvas, (ev) => {
     const t = tileAt(ev);
     if (t) o.tiles[t.y][t.x].dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
   canvas.addEventListener('pointermove', (ev) => {
     if (ev.pointerType !== 'mouse') return;
     const t = tileAt(ev);
-    hover.visible = !!t && !!o.tiles[t.y][t.x].classList.length && /move|target/.test(o.tiles[t.y][t.x].className);
+    hover.visible = !!t && PICKABLE.test(o.tiles[t.y][t.x].className);
     if (t) hover.position.set(tx(t.x), topY(t.x, t.y) + 0.07, tz(t.y));
     canvas.style.cursor = hover.visible ? 'pointer' : '';
   });
@@ -268,6 +276,9 @@ export function createBattleView(o: Opts): BattleView | null {
   const lastCam = new THREE.Matrix4();
   const clock = new THREE.Clock();
   let disposed = false;
+  // If the graphics card drops this canvas mid-battle, hand the fight back to the classic board
+  // rather than leave a blank picture over a battle that is waiting for a tap.
+  canvas.addEventListener('webglcontextlost', () => { if (!disposed) o.lost?.(); });
 
   const has = (el: HTMLElement | undefined, c: string) => !!el && el.classList.contains(c);
   const num = (el: HTMLElement, v: string) => parseFloat(el.style.getPropertyValue(v)) || 0;
@@ -284,14 +295,17 @@ export function createBattleView(o: Opts): BattleView | null {
       if (k >= 1) glide = null;
     }
     controls.update();
-    board.tick(t);
+    if (!o.reduced) board.tick(t);
 
-    // tile marks follow the DOM tiles' classes
+    // tile marks follow the DOM tiles' classes (they pulse gently, or hold still for reduced motion)
+    const pulse = o.reduced ? 0 : Math.sin(t * 4) * 0.12;
+    markMats.move.opacity = markMats.active.opacity = 0.5 + pulse;
+    markMats.target.opacity = 0.55 + pulse; markMats.help.opacity = 0.72 + pulse;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const cl = o.tiles[y][x].classList, m = marks[y][x];
-      const kind = cl.contains('target') ? 'target' : cl.contains('move') ? 'move' : cl.contains('active') ? 'active' : '';
+      const kind = MARK_ORDER.find((k) => cl.contains(k));
       m.visible = !!kind;
-      if (kind) { m.material = markMats[kind]; (m.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(t * 4) * 0.12; }
+      if (kind) { m.material = markMats[kind]; m.geometry = kind === 'danger' ? frameGeo : markGeo; }
     }
 
     const camYaw = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
@@ -306,27 +320,28 @@ export function createBattleView(o: Opts): BattleView | null {
       const healing = now.has('healed');
       e.was = now;
 
-      // walking from tile to tile
+      // walking from tile to tile (a jump straight there for reduced motion)
       if (e.moveT < 1) {
-        e.moveT = Math.min(1, e.moveT + dt / 0.42);
+        e.moveT = o.reduced ? 1 : Math.min(1, e.moveT + dt / 0.42);
         const k = e.moveT, hop = Math.sin(k * Math.PI) * (0.08 + Math.max(0, e.to.y - e.from.y) * 0.6);
         e.holder.position.lerpVectors(e.from, e.to, k); e.holder.position.y += hop;
       } else e.holder.position.copy(e.to);
       // lunges toward a target / knock-back from a hit, read from the DOM's offsets
-      const lx = now.has('lunge') ? num(el!, '--lx') : now.has('hit') ? num(el!, '--kx') : 0;
-      const ly = now.has('lunge') ? num(el!, '--ly') : now.has('hit') ? num(el!, '--ky') : 0;
+      const shove = !o.reduced;
+      const lx = !shove ? 0 : now.has('lunge') ? num(el!, '--lx') : now.has('hit') ? num(el!, '--kx') : 0;
+      const ly = !shove ? 0 : now.has('lunge') ? num(el!, '--ly') : now.has('hit') ? num(el!, '--ky') : 0;
       e.lungeX += (lx - e.lungeX) * Math.min(1, dt * 14); e.lungeZ += (ly - e.lungeZ) * Math.min(1, dt * 14);
       e.holder.position.x += e.lungeX; e.holder.position.z += e.lungeZ;
       if (now.has('lunge') && (lx || ly)) e.yawTo = Math.atan2(Math.sign(lx) * (now.has('windup') ? -1 : 1), Math.sign(ly) * (now.has('windup') ? -1 : 1));
       else if (e.moveT >= 1) e.yawTo = yawOf(e.u);
       let dy = e.yawTo - e.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-      e.yaw += dy * Math.min(1, dt * 10);
+      e.yaw += o.reduced ? dy : dy * Math.min(1, dt * 10);
 
       const vanish = now.has('vanish');
       const dead = now.has('dead');
       if (dead && e.deadT < 0) e.deadT = 0;
       if (!dead) e.deadT = -1;
-      if (e.deadT >= 0) e.deadT += dt;
+      if (e.deadT >= 0) e.deadT += o.reduced ? 1 : dt;
       const sink = e.deadT >= 0 ? Math.min(1, e.deadT / 0.6) : 0;
       e.holder.visible = !vanish && sink < 1;
       e.ring.visible = e.holder.visible && !now.has('ko');
@@ -340,13 +355,14 @@ export function createBattleView(o: Opts): BattleView | null {
         e.holder.rotation.y = e.yaw;
         const act: Act = {
           walk: e.moveT < 1 ? e.moveT * 1.5 : undefined,
-          attack: e.attackT >= 0 ? e.attackT : undefined,
-          hurt: e.hurtT >= 0 ? e.hurtT : undefined,
+          attack: e.attackT >= 0 && !o.reduced ? e.attackT : undefined,
+          hurt: e.hurtT >= 0 && !o.reduced ? e.hurtT : undefined,
           cast: now.has('casting'), aim: now.has('aiming'), windup: now.has('windup'), guard: now.has('guarding'),
           ko: now.has('ko') || (dead && sink > 0),
         };
         animate(e.rig, o.reduced ? 0 : t, act);
-        const flash = e.flashT >= 0 && Math.floor(e.flashT * 6) % 2 === 0;
+        // hit / heal flash: a quick blink, or one steady tint for reduced motion
+        const flash = e.flashT >= 0 && (o.reduced || Math.floor(e.flashT * 6) % 2 === 0);
         e.rig.root.traverse((m) => {
           const mesh = m as THREE.Mesh; if (!mesh.isMesh || mesh.userData.ghost) return;
           if (mesh.userData.mat === undefined) mesh.userData.mat = mesh.material;
@@ -357,11 +373,11 @@ export function createBattleView(o: Opts): BattleView | null {
         const side = Math.sin(e.yaw - camYaw) < -0.05 ? -1 : Math.sin(e.yaw - camYaw) > 0.05 ? 1 : (e.card.scale.x < 0 ? -1 : 1);
         e.card.scale.x = side;
         const bob = o.reduced ? 0 : Math.abs(Math.sin(t * 2.2 + e.u.uid)) * 0.04;
-        const att = e.attackT >= 0 ? Math.sin(e.attackT * Math.PI) : 0;
+        const att = e.attackT >= 0 && !o.reduced ? Math.sin(e.attackT * Math.PI) : 0;
         e.card.position.y = 0.56 + bob + (now.has('casting') ? 0.08 : 0);
         e.card.rotation.z = now.has('ko') ? Math.PI / 2 * -side : -att * 0.25 * side;
         if (now.has('ko')) e.card.position.y = 0.2;
-        (e.card.material as THREE.MeshBasicMaterial).color.set(e.flashT >= 0 && Math.floor(e.flashT * 6) % 2 === 0 ? (healing ? '#9affb0' : '#ff8a7a') : '#f2f2f2');
+        (e.card.material as THREE.MeshBasicMaterial).color.set(e.flashT >= 0 && (o.reduced || Math.floor(e.flashT * 6) % 2 === 0) ? (healing ? '#9affb0' : '#ff8a7a') : '#f2f2f2');
       }
     }
 

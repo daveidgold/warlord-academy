@@ -32,4 +32,14 @@ describe('3D characters', () => {
     const verts = (o: THREE.Object3D) => { let n = 0; o.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) n += m.geometry.getAttribute('position').count; }); return n; };
     expect(verts(armed.root)).toBeGreaterThan(verts(plain.root) + 1000);
   });
+
+  it("gives the ninja monkey two single after-images, not one with a copy of the other inside", () => {
+    const r = CHARS.macaque({});
+    const verts = (o: THREE.Object3D) => { let n = 0; o.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) n += m.geometry.getAttribute('position').count; }); return n; };
+    expect(r.ghosts).toHaveLength(2);
+    const [a, b] = r.ghosts!;
+    expect(a.children).toHaveLength(1);
+    expect(b.children).toHaveLength(1);
+    expect(verts(b)).toBe(verts(a));
+  });
 });

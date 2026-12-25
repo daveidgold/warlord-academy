@@ -503,12 +503,14 @@ function macaque(gear: Gear): Rig {
   r.armR.rotation.set(-0.7, 0, 0.3); r.armL.rotation.set(0.5, 0, -0.5);
   gearUp(r, b, gear, 'animal');
   // elusive: faint after-images that slip left and right of him
+  // (clone both before adding either, or the second would carry a copy of the first)
   r.ghosts = [-1, 1].map((side) => {
     const gh = r.root.clone(true) as THREE.Group;
     const gm = new THREE.MeshBasicMaterial({ color: side < 0 ? '#7fb0ff' : '#c08fff', transparent: true, opacity: 0.18, depthWrite: false });
     gh.traverse((o) => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).material = gm; o.castShadow = false; } });
-    gh.userData.side = side; r.root.add(gh); flatten(gh); return gh;
+    gh.userData.side = side; return gh;
   });
+  for (const gh of r.ghosts) { r.root.add(gh); flatten(gh); }
   return r;
 }
 

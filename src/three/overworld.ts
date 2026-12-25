@@ -11,6 +11,7 @@ import type { OverworldDef, Poi } from '../data/overworld';
 import { cover, fogColor, Look, lookOf, mat, rng, rock, skyTexture, tree } from './board';
 import { animate, compact, Gear } from './chars';
 import { MODELS } from './models';
+import { onTap } from './taps';
 
 export interface OwPlace { poi: Poi; done: boolean; locked: boolean; label: string }
 export interface OverworldView {
@@ -25,6 +26,8 @@ interface Opts {
   hero: Gear;
   partner?: string;
   reduced: boolean;
+  /** The 3D map stopped working (its WebGL context was lost): show the flat map again. */
+  lost?: () => void;
   tile: (x: number, y: number) => HTMLElement | null;
 }
 
@@ -539,11 +542,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
 
   // ---------- taps: find the tile under the finger and click it in the DOM
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  let down: { x: number; y: number } | null = null;
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) { down = null; return; }
-    down = null;
+  onTap(canvas, (e) => {
     const rc = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -555,7 +554,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
     const x = Math.round(pt.x + (W - 1) / 2), y = Math.round(pt.z + (H - 1) / 2);
     if (x < 0 || y < 0 || x >= W || y >= H) return;
     o.tile(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-  });
+  }, 10);
 
   // ---------- frame loop
   const clock = new THREE.Clock();
@@ -568,19 +567,19 @@ export function createOverworldView(o: Opts): OverworldView | null {
       if (!a) continue;
       let walking = false;
       if (a.t < 1) {
-        a.t = Math.min(1, a.t + dt / a.dur); walking = true;
+        a.t = o.reduced ? 1 : Math.min(1, a.t + dt / a.dur); walking = !o.reduced;
         a.holder.position.lerpVectors(a.from, a.to, a.t);
         a.holder.position.y += Math.sin(a.t * Math.PI) * 0.06;
         a.walkPh += dt * 4.5;
       }
-      let dy = a.yawTo - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += dy * Math.min(1, dt * 14);
+      let dy = a.yawTo - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += o.reduced ? dy : dy * Math.min(1, dt * 14);
       a.holder.rotation.y = a.yaw;
-      animate(a.rig, clock.elapsedTime, walking ? { walk: a.walkPh } : {});
+      animate(a.rig, t, walking ? { walk: a.walkPh } : {});
     }
     // camera glides after the hero
     if (hero) {
       clampTarget(v.copy(hero.holder.position));
-      if (first) { look3.copy(v); first = false; } else look3.lerp(v, Math.min(1, dt * 4));
+      if (first || o.reduced) { look3.copy(v); first = false; } else look3.lerp(v, Math.min(1, dt * 4));
       camera.position.copy(look3).add(offset); camera.lookAt(look3.x, look3.y + 0.2, look3.z - 0.4);
       sun.position.set(look3.x - 6, 12, look3.z + 5); sun.target.position.copy(look3);
     }
@@ -610,6 +609,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
   };
   renderer.setAnimationLoop(frame);
   let disposed = false;
+  canvas.addEventListener('webglcontextlost', () => { if (!disposed) o.lost?.(); });
   function dispose() {
     if (disposed) return; disposed = true;
     renderer.setAnimationLoop(null); ro.disconnect();

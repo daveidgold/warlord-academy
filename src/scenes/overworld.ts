@@ -138,9 +138,16 @@ export function overworld(s: Save): void {
   }
   // 3D land: drawn behind the map's own tiles, which still handle taps and walking
   let view: OverworldView | null = null;
-  if (fancy && settings().graphics === 'fancy') {
+  /** Back to the flat painted map (the 3D one could not start, or stopped). */
+  const flatMap = () => {
+    const v = view; view = null;
+    try { v?.dispose(); } catch { /* its graphics context is already gone */ }
+    viewport.querySelectorAll('canvas.ow3d, .ow3d-labels').forEach((n) => n.remove());
+    viewport.classList.remove('three');
+  };
+  if (fancy && settings().graphics === 'fancy') try {
     view = createOverworldView({
-      host: viewport, def, reduced: reducedMotion(), partner: partnerId,
+      host: viewport, def, reduced: reducedMotion(), partner: partnerId, lost: flatMap,
       hero: { ...(s.equipment?.hero ?? {}), job: jobOf(s, 'hero').id },
       places: POIS.map((p) => {
         const wp = placeById(p.place);
@@ -151,6 +158,9 @@ export function overworld(s: Save): void {
       tile: (x, y) => world.querySelector(`.ow-tile[data-x="${x}"][data-y="${y}"]`),
     });
     if (view) viewport.classList.add('three');
+  } catch (err) {
+    console.warn('3D map failed to start, using the flat map', err);
+    flatMap();
   }
   const toast = h('div', { class: 'ow-toast', hidden: true });
 
