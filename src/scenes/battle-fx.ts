@@ -7,7 +7,7 @@ import { h } from '../ui';
 
 /** A point in the units layer, with the scale of a unit standing there. */
 export interface Pt { x: number; y: number; s: number }
-export type ShotKind = 'arrow' | 'sting' | 'feather' | 'spark' | 'orb';
+export type ShotKind = 'arrow' | 'sting' | 'feather' | 'spark' | 'orb' | 'star';
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -20,12 +20,14 @@ const STING = '<svg viewBox="0 0 60 16" aria-hidden="true"><path d="M4 8 Q 30 2 
 const FEATHER = '<svg viewBox="0 0 60 16" aria-hidden="true"><path d="M6 8 Q 26 -2 54 8 Q 26 18 6 8 Z" fill="#f4ead8" stroke="#2a1c14" stroke-width="2"/>' +
   '<path d="M4 8 H54" stroke="#7a4a22" stroke-width="1.6"/></svg>';
 
+const STAR = '<svg viewBox="0 0 60 16" aria-hidden="true"><path d="M46 -6 L49 5 L60 8 L49 11 L46 22 L43 11 L32 8 L43 5 Z" fill="#cfd6de" stroke="#2a1c14" stroke-width="2" stroke-linejoin="round"/><circle cx="46" cy="8" r="2.4" fill="#2a1c14"/></svg>';
+
 /** Throw something from `a` to `b` along an arc. `arc` is how high it flies, as a share of the distance. */
 export async function shoot(layer: HTMLElement, a: Pt, b: Pt, kind: ShotKind, opts: { arc?: number; peak?: number; ms?: number; element?: string; stick?: boolean; delay?: number } = {}) {
   const dist = Math.hypot(b.x - a.x, b.y - a.y);
   const H = Math.max(opts.peak ?? 0, (opts.arc ?? 0.18) * dist + (opts.arc === 0 ? 0 : 8 * a.s));
   const ms = opts.ms ?? Math.round(Math.min(560, 200 + dist * 0.9));
-  const art = kind === 'arrow' ? ARROW : kind === 'sting' ? STING : kind === 'feather' ? FEATHER : '';
+  const art = kind === 'arrow' ? ARROW : kind === 'sting' ? STING : kind === 'feather' ? FEATHER : kind === 'star' ? STAR : '';
   const el = h('span', { class: `shot shot-${kind}${opts.element ? ' el-' + opts.element : ''}`, html: art });
   if (kind === 'orb' || kind === 'spark') el.append(h('i', {}), h('i', {}), h('i', {}));
   el.append(h('b', { class: 'trail' }));
@@ -99,4 +101,13 @@ export function puff(layer: HTMLElement, at: Pt, cls = '') {
   el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%) scale(${at.s})`;
   layer.append(el);
   setTimeout(() => el.remove(), 400);
+}
+
+/** A spirit animal rises out of the mist over a spot, then fades. */
+export async function spiritRise(layer: HTMLElement, at: Pt, emoji: string, size: number) {
+  const el = h('span', { class: 'spirit-rise' }, h('i', {}), h('b', {}, emoji));
+  el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -75%) scale(${at.s * size})`;
+  layer.append(el);
+  await wait(620);
+  setTimeout(() => el.remove(), 600);
 }

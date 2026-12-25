@@ -1,4 +1,5 @@
 import { Effect, UnitDef } from '../data/units';
+import type { Status } from '../data/skills';
 
 export type Team = 'ally' | 'enemy';
 
@@ -24,6 +25,8 @@ export interface Unit {
   fy?: number;
   /** Guarding: blocks more until its next turn. */
   guard?: boolean;
+  /** Short effects from skills: how many of its own turns each one still lasts. */
+  status?: Partial<Record<Status, number>>;
 }
 
 export interface Battle {
@@ -113,9 +116,15 @@ export function isBlocked(b: Battle, x: number, y: number, flying = false): bool
   return t === 'T' || t === 'R' || t === '~';
 }
 
+/** Squares a unit can move right now, with haste and chill. Always at least 1. */
+export const moveOf = (u: Unit): number =>
+  Math.max(1, u.def.move + (u.status?.haste ? 2 : 0) - (u.status?.chill ? 2 : 0));
+export const DIM_ATK = 3;
+
 /** Tiles a unit can move to this turn (BFS; allies can be passed, enemies cannot). */
 export function reachable(b: Battle, u: Unit): { x: number; y: number }[] {
-  const flying = !!u.def.flying;
+  const flying = !!u.def.flying || !!u.def.floats;
+  const move = moveOf(u);
   const best = new Map<string, number>([[`${u.x},${u.y}`, 0]]);
   const queue: [number, number, number][] = [[u.x, u.y, 0]];
   while (queue.length) {
@@ -128,7 +137,7 @@ export function reachable(b: Battle, u: Unit): { x: number; y: number }[] {
       const other = unitAt(b, nx, ny);
       if (other && other.team !== u.team) continue;
       const nd = d + moveCost(b, nx, ny, flying, { x, y });
-      if (nd > u.def.move || nd >= (best.get(key) ?? Infinity)) continue;
+      if (nd > move || nd >= (best.get(key) ?? Infinity)) continue;
       best.set(key, nd);
       queue.push([nx, ny, nd]);
     }
@@ -144,15 +153,16 @@ export function reachable(b: Battle, u: Unit): { x: number; y: number }[] {
 export const targetsFrom = (b: Battle, u: Unit, pos: { x: number; y: number }) =>
   alive(b).filter((t) => t.team !== u.team && dist(pos, t) <= effRange(b, u, pos));
 
-export function damage(attacker: Unit, defender: Unit, mult: number, b?: Battle, pierce = false): number {
-  let atk = attacker.def.atk;
+export function damage(attacker: Unit, defender: Unit, mult: number, b?: Battle, pierce = false, magic = false): number {
+  let atk = attacker.def.atk + (magic ? attacker.def.mag ?? 0 : 0) - (attacker.status?.dim ? DIM_ATK : 0);
   let def = pierce ? 0 : defender.def.def;
   if (b) {
     const up = heightAt(b, attacker.x, attacker.y) - heightAt(b, defender.x, defender.y);
     if (up > 0) atk += Math.min(HILL_ATK, up);
     if (!pierce && tileAt(b, defender.x, defender.y) === 'f') def += COVER_DEF;
   }
-  const base = atk - Math.floor(def / 2);
+  // Magic slips past half of what armor would stop.
+  const base = atk - Math.floor(def / (magic ? 4 : 2));
   return Math.max(1, Math.round(Math.max(1, base) * mult));
 }
 
@@ -163,6 +173,8 @@ export interface HitResult {
   /** Where the hit came from, seen by the target. */
   side?: Side;
   blocked?: boolean;
+  /** A ward took half of the hit. */
+  warded?: boolean;
 }
 
 // ----- Facing and blocking -----
@@ -201,6 +213,28 @@ export function blockChance(target: Unit, side: Side): number {
   return Math.min(BLOCK_CAP, side === 'side' ? c / 2 : c);
 }
 
+/** Land one hit: side bonus, block roll, ward, then take the HP away. */
+export function landHit(
+  b: Battle, attacker: Unit, t: Unit, mult: number,
+  o: { pierce?: boolean; magic?: boolean; rng?: () => number } = {},
+): HitResult {
+  const side = sideOf(t, attacker);
+  let amount = damage(attacker, t, mult * SIDE_MULT[side], b, o.pierce, o.magic);
+  const blocked = !o.pierce && (o.rng ?? Math.random)() * 100 < blockChance(t, side);
+  if (blocked) {
+    amount = Math.max(1, Math.floor(amount / 2));
+    if (t.team === 'ally') t.mp = Math.max(0, (t.mp ?? 0) - BLOCK_MP);
+  }
+  const warded = !!t.status?.ward;
+  if (warded) {
+    amount = Math.max(1, Math.floor(amount / 2));
+    delete t.status!.ward;
+  }
+  amount = Math.min(t.hp, amount);
+  t.hp -= amount;
+  return { target: t, amount, kind: 'damage', side, blocked, warded };
+}
+
 /**
  * Resolve an attack. A Power Move answered correctly is 2x with its effect;
  * answered wrong it still lands as a lighter hit so kids are never stuck.
@@ -216,17 +250,9 @@ export function resolveAttack(
   const mult = !opts.power ? 1 : opts.correct ? (opts.hinted ? 1.5 : 2) : 0.75;
   const results: HitResult[] = [];
   const hit = (t: Unit, m: number) => {
-    const pierce = effect === 'pierce' && t === target;
-    const side = sideOf(t, attacker);
-    let amount = damage(attacker, t, m * SIDE_MULT[side], b, pierce);
-    const blocked = !pierce && rng() * 100 < blockChance(t, side);
-    if (blocked) {
-      amount = Math.max(1, Math.floor(amount / 2));
-      if (t.team === 'ally') t.mp = Math.max(0, (t.mp ?? 0) - BLOCK_MP);
-    }
-    amount = Math.min(t.hp, amount);
-    t.hp -= amount;
-    results.push({ target: t, amount, kind: 'damage', side, blocked });
+    results.push(landHit(b, attacker, t, m, {
+      pierce: effect === 'pierce' && t === target, magic: opts.power && !!attacker.def.power.element, rng,
+    }));
   };
   hit(target, mult);
   if (effect === 'stun' && target.hp > 0) target.stunned = true;

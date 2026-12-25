@@ -1,7 +1,7 @@
 import { ENEMIES, UnitDef } from '../data/units';
 import { BattleDef, LOSE_LINES, PHASES } from '../data/world';
 import {
-  Battle, KO_TURNS, Unit, faceTowards, genHeights, hashId, heightAt, outcome, revivable, revive, terrainNote, planEnemyTurn, reachable, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
+  Battle, KO_TURNS, Unit, faceTowards, genHeights, hashId, heightAt, outcome, revivable, revive, terrainNote, planEnemyTurn, reachable, landHit, resolveAttack, targetsFrom, turnOrder, HitResult, threatTiles,
 } from '../battle/logic';
 import { Effect, Element, PowerMove } from '../data/units';
 import { reducedMotion, settings, setSetting } from '../settings';
@@ -10,15 +10,17 @@ import { parentOf, pickFor, recordFor } from '../parent';
 import { startSession, tutorHooks } from '../tutor';
 import { Save, store } from '../state';
 import { h, mount, wait, dialogue } from '../ui';
-import { ask } from './question';
+import { AskWords, ask } from './question';
 import { count, ensureGear } from '../gear/gear';
-import { XP, jobOf, levelFor, unitDefFor, variantOf } from '../growth';
+import { XP, battleSkills, jobOf, levelFor, unitDefFor, variantOf, wornTalents } from '../growth';
+import { STATUS, Skill, Status } from '../data/skills';
+import { SkillResult, addStatus, affected, resolveSkill, skillRange, skillTargets, statusEnd, statusStart, stepBehind } from '../battle/skills';
 import { hasSprite, spriteSvg } from '../art/sprites';
 import { heroPortrait } from '../art/portraits';
-import { HERB_POTION, MP_TONIC, ITEMS } from '../gear/items';
+import { ITEMS, ITEM_LIST } from '../gear/items';
 import { FOCUS_GAIN, getMp, mpMax, setMp, teamIds } from '../mp';
 import { dist } from '../battle/logic';
-import { Pt, ShotKind, beam, puff, shoot, skyward, slash } from './battle-fx';
+import { Pt, ShotKind, beam, puff, shoot, skyward, slash, spiritRise } from './battle-fx';
 
 export interface BattleResult {
   won: boolean;
@@ -53,12 +55,18 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     u.key = id;
     u.maxMp = mpMax(save, id);
     u.mp = getMp(save, id);
+    if (wornTalents(save, id).some((t) => t.perk === 'startWard')) addStatus(u, 'ward', 5);
   });
 
   let correct = 0, asked = 0;
   startSession();
   const xp: Record<string, number> = Object.fromEntries(allyIds.map((id) => [id, 0]));
   const special = (u: Unit) => (u.key && u.key !== 'hero' ? variantOf(save, u.key)?.special : undefined);
+
+  /** Does this teammate have a passive power, from their colour form or a talent? */
+  const perkName = (u: Unit, kind: 'regen' | 'mpRegen' | 'thorns' | 'counter'): string | undefined =>
+    (special(u)?.kind === kind ? special(u)!.name : undefined) ?? (u.key ? wornTalents(save, u.key).find((t) => t.perk === kind)?.name : undefined);
+  const skillsOf = (u: Unit): Skill[] => (u.key ? battleSkills(save, u.key) : []);
 
   // ---------- view ----------
   const fancy = settings().graphics !== 'simple';
@@ -84,7 +92,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     }
   }
   const artFor = (u: Unit) => (fancy && hasSprite(u.def.id)
-    ? spriteSvg(u.def.id, { role: save.heroRole ?? 'squire', job: u.team === 'ally' && u.key ? jobOf(save, u.key).id : undefined, grown: !!save.flags?.grownUp }) : '');
+    ? spriteSvg(u.def.id, { role: jobOf(save, 'hero').id, job: u.team === 'ally' && u.key ? jobOf(save, u.key).id : undefined, grown: !!save.flags?.grownUp }) : '');
   /** Picture for the question card: the hero's storybook portrait, or the animal's sprite. */
   const whoArt = (u: Unit) => (!fancy ? '' : u.def.id === 'hero' && u.team === 'ally'
     ? heroPortrait(u.key ? jobOf(save, u.key).id : save.heroRole ?? 'squire', !!save.flags?.grownUp) : artFor(u));
@@ -177,6 +185,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     const el = h('div', { class: `unit ${u.team}${u.team === 'ally' && u.key && jobOf(save, u.key).magic ? ' magic' : ''}` },
       h('span', { class: 'ushadow' }, h('i', { class: 'facing' })),
       artFor(u) ? h('span', { class: 'emoji has-art', html: artFor(u) }) : h('span', { class: 'emoji' }, u.def.emoji),
+      h('span', { class: 'statuses' }),
       h('span', { class: 'hpbar' }, h('span', { class: 'hpfill' })),
       u.team === 'ally' ? h('span', { class: 'mpbar' }, h('span', { class: 'mpfill' })) : '',
       u.team === 'ally' ? h('span', { class: 'lvl' }, `${levelFor(save, allyIds[u.uid])}`) : '');
@@ -204,6 +213,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       u.def = ENEMIES[ph.next];
       u.hp = u.maxHp = u.def.hp;
       u.stunned = false;
+      u.status = undefined;
       const el = sprites.get(u.uid)!;
       const em = el.querySelector('.emoji') as HTMLElement;
       if (artFor(u)) em.innerHTML = artFor(u); else em.textContent = u.def.emoji;
@@ -239,6 +249,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const screen = h('div', { class: 'battle' }, stage, panel);
   mount(screen);
 
+  const statusesOf = (u: Unit) => Object.keys(u.status ?? {}) as Status[];
   const draw = () => {
     for (const u of b.units) {
       const el = sprites.get(u.uid)!;
@@ -262,6 +273,10 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       el.classList.toggle('dead', u.hp <= 0 && !isKo);
       el.classList.toggle('stunned', u.stunned);
       el.classList.toggle('guarding', !!u.guard);
+      el.classList.toggle('warded', !!u.status?.ward);
+      const st = u.hp > 0 ? statusesOf(u).map((k) => STATUS[k].emoji).join('') : '';
+      const stEl = el.querySelector('.statuses')!;
+      if (stEl.textContent !== st) stEl.textContent = st;
       el.style.setProperty('--fa', `${u.fx === 1 ? 90 : u.fx === -1 ? 270 : u.fy === 1 ? 180 : 0}deg`);
       (el.querySelector('.hpfill') as HTMLElement).style.width = `${(100 * u.hp) / u.maxHp}%`;
       const mpf = el.querySelector('.mpfill') as HTMLElement | null;
@@ -315,6 +330,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       if (r.blocked) { setTimeout(() => float(r.target, '🛡️ Block!', 'block'), 150); say(`🛡️ ${r.target.def.name} blocks${r.target.team === 'ally' ? ' (1 MP)' : ''}!`); }
       else if (r.side === 'back' && r.kind === 'damage') { setTimeout(() => float(r.target, 'Behind!', 'back'), 150); say(`🎯 Hit from behind! ${r.target.def.name} takes extra damage.`); }
       else if (r.side === 'side' && r.kind === 'damage') setTimeout(() => float(r.target, 'Side!', 'side'), 150);
+      if (r.warded) { setTimeout(() => float(r.target, '🔮 Ward!', 'block'), 200); say(`🔮 The ward around ${r.target.def.name} takes half the hit.`); }
       if (fancy && r.kind === 'heal') fx(r.target, 'heal', false);
       sprites.get(r.target.uid)!.classList.add(r.kind === 'heal' ? 'healed' : 'hit');
       setTimeout(() => sprites.get(r.target.uid)!.classList.remove('hit', 'healed'), 400);
@@ -322,12 +338,13 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     }
     draw();
   };
-  const clearMarks = () => tiles.flat().forEach((t) => t.classList.remove('move', 'target', 'active'));
+  const clearMarks = () => tiles.flat().forEach((t) => t.classList.remove('move', 'target', 'help', 'active'));
   const showInfo = (u: Unit) => {
     info.replaceChildren(
       h('div', { class: 'who-big' }, `${u.def.emoji} ${u.def.name}`),
       h('div', { class: 'sub' }, `${u.def.species ? u.def.species + ' · ' : ''}${u.def.role} · ❤️ ${u.hp}/${u.maxHp}${u.maxMp ? ` · 🔷 ${u.mp}/${u.maxMp} MP` : ''}`),
       u.team === 'ally' ? h('div', { class: 'sub' }, `⚡ ${u.def.power.name}: ${u.def.power.desc}`) : '',
+      ...statusesOf(u).map((k) => h('div', { class: 'sub status-line' }, `${STATUS[k].emoji} ${STATUS[k].name} (${u.status![k]}): ${STATUS[k].desc}`)),
       special(u) ? h('div', { class: 'sub special' }, `🌟 ${special(u)!.name}: ${special(u)!.desc}`) : '',
       terrainNote(b.map[u.y][u.x]) ? h('div', { class: 'terrain-note' }, `Standing on: ${terrainNote(b.map[u.y][u.x])}`) : '',
       heightAt(b, u.x, u.y) ? h('div', { class: 'terrain-note' }, `⛰️ Height ${heightAt(b, u.x, u.y)}: hits harder on lower enemies${u.def.range > 1 && heightAt(b, u.x, u.y) >= 2 ? ', shoots 1 further' : ''}`) : '',
@@ -339,7 +356,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   };
 
   /** Wait for the player to click one of the given tiles. */
-  const pickTile = (cells: { x: number; y: number }[], cls: 'move' | 'target', extra: HTMLElement[] = []) =>
+  const pickTile = (cells: { x: number; y: number }[], cls: 'move' | 'target' | 'help', extra: HTMLElement[] = []) =>
     new Promise<{ x: number; y: number } | null>((resolve) => {
       busyPicking = true;
       const els = cells.map((c) => tiles[c.y][c.x]);
@@ -349,7 +366,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         if (!tile) return;
         let x: number, y: number;
         if (tile.classList.contains('unit')) {
-          const u = b.units.find((v) => sprites.get(v.uid) === tile && v.hp > 0);
+          const u = b.units.find((v) => sprites.get(v.uid) === tile && (v.hp > 0 || (v.ko ?? 0) > 0));
           if (!u) return;
           x = u.x; y = u.y;
         } else {
@@ -369,10 +386,10 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       extra.forEach((btn) => btn.addEventListener('click', () => done(null)));
     });
 
-  const choose = (opts: { label: string; value: string; disabled?: boolean; cls?: string }[]) =>
+  const choose = (opts: { label: string; value: string; disabled?: boolean; cls?: string; sub?: string }[]) =>
     new Promise<string>((resolve) => {
       actions.replaceChildren(...opts.map((o) =>
-        h('button', { class: o.cls ?? '', disabled: !!o.disabled, onclick: () => { actions.replaceChildren(); resolve(o.value); } }, o.label)));
+        h('button', { class: o.cls ?? '', disabled: !!o.disabled, onclick: () => { actions.replaceChildren(); resolve(o.value); } }, o.label, o.sub ? h('small', {}, o.sub) : '')));
     });
 
   // ---------- attack animations ----------
@@ -386,6 +403,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   /** What a ranged attacker throws: archers loose arrows, scorpions fire stings, birds flick feathers, casters zap. */
   const shotKind = (u: Unit): ShotKind => {
     if (u.def.id === 'scorpion') return 'sting';
+    if (u.key && jobOf(save, u.key).id === 'ninja') return 'star';
     if (u.team === 'ally' && u.key && jobOf(save, u.key).magic) return 'spark';
     if (u.def.flying) return 'feather';
     return 'arrow';
@@ -402,7 +420,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   };
 
   /** A spell: casting pose and magic circle, then the magic leaves the caster's staff. */
-  const castSpell = async (u: Unit, target: Unit, element: Element) => {
+  const castSpell = async (u: Unit, target: Unit, element: Element, spirit?: string) => {
     const el = sprites.get(u.uid)!;
     face(u, target.x - u.x);
     const circle = h('span', { class: `mcircle el-${element}` }, h('i', {}), h('b', {}));
@@ -414,7 +432,10 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     circle.classList.add('done');
     setTimeout(() => circle.remove(), 400);
     const staff = pt(u, 0.85, 0.3, target);
-    if (element === 'thunder') {
+    if (spirit) {
+      el.classList.remove('casting');
+      await spiritRise(layer, pt(target, 0), spirit, 1.7);
+    } else if (element === 'thunder' || element === 'star') {
       // the bolt leaps up from the staff, then crashes down on the target
       await skyward(layer, staff, element);
       el.classList.remove('casting');
@@ -512,7 +533,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     await wait(250);
     const el = sprites.get(u.uid)!;
     if (fancy) {
-      if (power?.element) await castSpell(u, target, power.element);
+      if (power?.element) await castSpell(u, target, power.element, power.spirit);
       else if (dist(u, target) > 1 || (u.def.range > 1 && !u.def.flying)) await fireShot(u, target, power);
       else await strike(u, target, power);
     } else if (dist(u, target) > 1) {
@@ -538,6 +559,79 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     t.style.setProperty('--kx', String(Math.sign(target.x - u.x) * 0.12));
     t.style.setProperty('--ky', String(Math.sign(target.y - u.y) * 0.12));
   };
+  /** Skills that happen around the user or help friends: a pose, a magic circle, then sparkles. */
+  const animateSelf = async (u: Unit, s: Skill) => {
+    if (reducedMotion() || !fancy) return;
+    focus([u], 1.2, 350);
+    const el = sprites.get(u.uid)!;
+    let circle: HTMLElement | undefined;
+    if (s.element) {
+      circle = h('span', { class: `mcircle el-${s.element}` }, h('i', {}), h('b', {}));
+      layer.append(circle);
+      pos(circle, u.x, u.y);
+    }
+    el.classList.add('casting');
+    sfx.power();
+    await wait(600);
+    if (s.spirit) await spiritRise(layer, pt(u, 0), s.spirit.emoji, 2.2);
+    el.classList.remove('casting');
+    if (circle) { circle.classList.add('done'); setTimeout(() => circle!.remove(), 400); }
+    setTimeout(() => camReset(700), 900);
+  };
+
+  const SKILL_WORDS: AskWords = {
+    right: '✨ FULL POWER!', hinted: '✨ Good power!', wrong: 'Not quite. Your skill still works, just weaker.',
+    hintNote: 'Using a hint still works, with a little less power.', go: 'Go! ▸',
+  };
+
+  /** Use a learned skill: question, MP, animation, effect. Returns the teammate who gets an extra turn, if any. */
+  const useSkill = async (u: Unit, s: Skill, target: Unit): Promise<void> => {
+    const q = pickFor(Math.random, save);
+    const words = s.again ? { ...SKILL_WORDS, wrong: 'Not quite. The magic fizzles, but you keep your MP.' } : SKILL_WORDS;
+    const { right, hinted } = await ask(q, s.name, tutorHooks(save, q, { place: 'battle', land: save.country, move: s.name }), whoArt(u), words);
+    asked++;
+    if (right) { correct++; xp[u.key!] += XP.correct; }
+    recordFor(save, q, right);
+    if (right || !s.again) u.mp = Math.max(0, (u.mp ?? 0) - s.mp);
+    if (right) gainMp(u, 1);
+    draw();
+    if (right && s.behind && stepBehind(b, u, target)) draw();
+    const effect: Effect = s.area || s.chain ? 'area' : s.stun ? 'stun' : s.pierce ? 'pierce' : 'none';
+    if (s.dmg && s.aim === 'enemy') await animateAttack(u, target, { name: s.name, desc: s.desc, effect, element: s.element, spirit: s.spirit?.emoji });
+    else {
+      if (target !== u) faceTowards(u, target);
+      await animateSelf(u, s);
+      // Sky magic comes down on every enemy it reaches.
+      if (fancy && !reducedMotion() && s.dmg && s.element) {
+        for (const t of affected(b, u, u, s)) {
+          const bolt = h('span', { class: `skystrike el-${s.element}` }, h('i', {}));
+          layer.append(bolt);
+          pos(bolt, t.x, t.y);
+          setTimeout(() => bolt.remove(), 650);
+          await wait(110);
+        }
+        await wait(140);
+      }
+    }
+    const r: SkillResult = resolveSkill(b, u, target, s, { right, hinted });
+    say(`${s.emoji} ${u.def.name} uses ${s.name}${right ? ' at FULL POWER' : ''}!`);
+    for (const x of r.hits) if (x.kind === 'damage') burst(x.target, x.target === target ? effect : 'none', right, s.element);
+    showHits(r.hits, right && !!s.dmg);
+    for (const t of r.statused) {
+      setTimeout(() => float(t, `${STATUS[s.status!].emoji} ${STATUS[s.status!].name}`, 'status'), 300);
+      if (fancy && !s.dmg) fx(t, 'heal', false, s.element);
+    }
+    if (r.pushed.length) sfx.swoosh();
+    if (s.stun && right && target.hp > 0) say(`${target.def.name} is stunned!`);
+    if (s.spirit) say(`📜 ${s.spirit.fact}`);
+    if (r.again) { extraTurn = r.again; say(`⏰ ${r.again.def.name} gets another turn!`); }
+    xp[u.key!] += XP.ko * r.hits.filter((x) => x.kind === 'damage' && x.target.hp <= 0 && x.target.team === 'enemy').length;
+    store(save);
+    draw();
+    await wait(right ? 450 : 250);
+  };
+  let extraTurn: Unit | null = null;
+
   const gainMp = (u: Unit, n: number) => {
     const before = u.mp ?? 0;
     u.mp = Math.min(u.maxMp ?? 0, before + n);
@@ -586,15 +680,15 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   });
 
   // ---------- turns ----------
+  const potions = () => ITEM_LIST.filter((it) => it.slot === 'potion' && count(save, it.id) > 0);
   async function allyTurn(u: Unit, fresh = true) {
     if (fresh) camReset(); // keep the whole board in view while the kid picks a square
-    const sp = special(u);
-    if (fresh && sp?.kind === 'regen' && u.hp < u.maxHp) {
+    if (fresh && perkName(u, 'regen') && u.hp < u.maxHp) {
       const amt = Math.min(3, u.maxHp - u.hp);
       u.hp += amt;
       showHits([{ target: u, amount: amt, kind: 'heal' }]);
     }
-    if (fresh && sp?.kind === 'mpRegen') gainMp(u, 1);
+    if (fresh && perkName(u, 'mpRegen')) gainMp(u, 1);
     const start = { x: u.x, y: u.y };
     let moved = false;
     tiles[u.y][u.x].classList.add('active');
@@ -631,14 +725,40 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         ...downs.map((t) => ({ label: `💖 Revive ${t.def.name} (💤${t.ko})`, value: `revive:${t.uid}`, cls: 'revive' })),
         { label: '⚔️ Attack', value: 'attack', disabled: !targets.length },
         { label: `⚡ ${u.def.power.name}: answer to power up`, value: 'power', disabled: !targets.length, cls: 'power' },
+        ...(skillsOf(u).length ? [{ label: `📖 Skills (${skillsOf(u).length})`, value: 'skills', cls: 'skills' }] : []),
         { label: '🛡️ Guard: block more', value: 'guard', cls: 'guard' },
         { label: '🧘 Focus: answer for MP', value: 'focus', disabled: (u.mp ?? 0) >= (u.maxMp ?? 0), cls: 'focus' },
-        { label: `🧪 Potion (${count(save, HERB_POTION) + count(save, MP_TONIC)})`, value: 'item', disabled: !count(save, HERB_POTION) && !count(save, MP_TONIC) },
+        { label: `🧪 Potion (${potions().reduce((n, it) => n + count(save, it.id), 0)})`, value: 'item', disabled: !potions().length },
         moved ? { label: start.x === u.x && start.y === u.y ? '↩️ Move again' : '↩️ Undo move', value: 'undo' } : { label: '👣 Move first', value: 'move' },
         { label: '⏸ Wait', value: 'wait' },
       ]);
       if (choice === 'wait') return 'wait';
       if (choice === 'move') return 'move';
+      if (choice === 'skills') {
+        const pick = await choose([
+          ...skillsOf(u).map((s) => {
+            const usable = skillTargets(b, u, s).length > 0;
+            const poor = (u.mp ?? 0) < s.mp;
+            return { label: `${s.emoji} ${s.name} · ${s.mp} MP`, value: s.id, cls: s.element ? 'power' : 'skills', disabled: poor || !usable,
+              sub: poor ? `Needs ${s.mp} MP. Focus to get more.` : !usable ? `Nobody in reach (${skillRange(b, u, s)} squares).` : s.desc };
+          }),
+          { label: '✖ Back', value: 'back' },
+        ]);
+        const s = skillsOf(u).find((k) => k.id === pick);
+        if (!s) continue;
+        let target: Unit = u;
+        if (s.aim !== 'self') {
+          const options = skillTargets(b, u, s);
+          const cancel = h('button', {}, '✖ Back');
+          actions.replaceChildren(h('div', { class: 'hint' }, `${s.emoji} ${s.name}: ${s.aim === 'enemy' ? 'tap a red enemy' : s.aim === 'fallen' ? 'tap a knocked-out friend' : 'tap a green friend'}.`), cancel);
+          const at = await pickTile(options, s.aim === 'enemy' ? 'target' : 'help', [cancel]);
+          if (!at) continue;
+          target = options.find((t) => t.x === at.x && t.y === at.y)!;
+        }
+        actions.replaceChildren();
+        await useSkill(u, s, target);
+        return 'acted';
+      }
       if (choice === 'guard') {
         u.guard = true;
         sfx.click();
@@ -675,8 +795,11 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       }
       if (choice === 'item') {
         const pick = await choose([
-          { label: `🌿 Herb Potion: +15 ❤️ (${count(save, HERB_POTION)})`, value: HERB_POTION, disabled: !count(save, HERB_POTION) || u.hp >= u.maxHp },
-          { label: `🔷 MP Tonic: +5 MP (${count(save, MP_TONIC)})`, value: MP_TONIC, disabled: !count(save, MP_TONIC) || (u.mp ?? 0) >= (u.maxMp ?? 0) },
+          ...potions().map((it) => ({
+            label: `${it.emoji} ${it.name}: ${[it.stats.hp ? `+${it.stats.hp} ❤️` : '', it.stats.mp ? `+${it.stats.mp} MP` : '', it.ward ? '🔮 Ward' : ''].filter(Boolean).join(', ')} (${count(save, it.id)})`,
+            value: it.id,
+            disabled: !it.ward && !(it.stats.hp && u.hp < u.maxHp) && !(it.stats.mp && (u.mp ?? 0) < (u.maxMp ?? 0)),
+          })),
           { label: '✖ Back', value: 'back' },
         ]);
         if (pick === 'back') continue;
@@ -686,9 +809,10 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
         if (it.stats.hp) {
           const amt = Math.min(u.maxHp - u.hp, it.stats.hp);
           u.hp += amt;
-          showHits([{ target: u, amount: amt, kind: 'heal' }]);
+          if (amt) showHits([{ target: u, amount: amt, kind: 'heal' }]);
         }
         if (it.stats.mp) { sfx.heal(); gainMp(u, it.stats.mp); }
+        if (it.ward) { sfx.heal(); addStatus(u, 'ward', 3); float(u, '🔮 Ward', 'status'); draw(); }
         say(`${u.def.name} uses a ${it.name}.`);
         store(save);
         return 'acted';
@@ -740,12 +864,22 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       say(`${u.def.name} attacks ${plan.target.def.name}.`);
       burst(plan.target, 'none', false);
       showHits(hits);
-      if (special(plan.target)?.kind === 'thorns' && u.hp > 0) {
+      const spikes = perkName(plan.target, 'thorns'), back = perkName(plan.target, 'counter');
+      if (spikes && u.hp > 0) {
         await wait(250);
         const amt = Math.min(u.hp, 2);
         u.hp -= amt;
-        say(`${plan.target.def.name}'s ${special(plan.target)!.name} hurts ${u.def.name}!`);
+        say(`${plan.target.def.name}'s ${spikes} hurts ${u.def.name}!`);
         showHits([{ target: u, amount: amt, kind: 'damage' }]);
+      }
+      if (back && u.hp > 0 && plan.target.hp > 0 && dist(u, plan.target) === 1) {
+        await wait(350);
+        say(`🤺 ${back}! ${plan.target.def.name} hits back.`);
+        await animateAttack(plan.target, u);
+        const hit = landHit(b, plan.target, u, 0.6);
+        burst(u, 'none', false);
+        showHits([hit]);
+        if (u.hp <= 0) xp[plan.target.key!] += XP.ko;
       }
       await wait(400);
     }
@@ -762,24 +896,42 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   }
   await dialogue(def.intro, screen);
 
+  /** One whole turn. Borrowed turns follow the same guard and effect rules, but skip the once-a-round passive bonuses. */
+  const takeTurn = async (u: Unit, list: Unit[], fresh = true): Promise<void> => {
+    drawOrder(list, u);
+    showInfo(u);
+    u.guard = false;
+    const ticks = statusStart(u);
+    if (ticks.length) {
+      say(ticks.map((t) => (t.kind === 'heal' ? `🌱 ${u.def.name} regrows ${t.amount} HP.` : `🔥 ${u.def.name} burns for ${t.amount}.`)).join(' '));
+      showHits(ticks);
+      await wait(400);
+    }
+    if (u.stunned) {
+      u.stunned = false;
+      say(`${u.def.name} is stunned and skips a turn.`);
+      statusEnd(u);
+      draw();
+      await wait(600);
+      return;
+    }
+    if (u.team === 'ally') await allyTurn(u, fresh);
+    else await enemyTurn(u);
+    statusEnd(u);
+    draw();
+    clearMarks();
+    await checkPhases();
+  };
+
   while (!outcome(b)) {
     const list = turnOrder(b);
     for (const u of list) {
       if (u.hp <= 0 || outcome(b)) continue;
-      drawOrder(list, u);
-      showInfo(u);
-      u.guard = false;
-      if (u.stunned) {
-        u.stunned = false;
-        say(`${u.def.name} is stunned and skips a turn.`);
-        draw();
-        await wait(600);
-        continue;
-      }
-      if (u.team === 'ally') await allyTurn(u);
-      else await enemyTurn(u);
-      clearMarks();
-      await checkPhases();
+      await takeTurn(u, list);
+      // Borrowed Time: the chosen friend goes again before anyone else.
+      const again = extraTurn as Unit | null;
+      extraTurn = null;
+      if (again && again.hp > 0 && !outcome(b)) await takeTurn(again, list, false);
     }
     // End of a full round: knocked-out teammates get closer to falling.
     for (const u of b.units) {

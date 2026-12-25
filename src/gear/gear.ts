@@ -20,6 +20,7 @@ export function applyGear(def: UnitDef, eq?: Equipped): UnitDef {
     out.speed += st.speed ?? 0;
     out.move += st.move ?? 0;
     out.range += st.range ?? 0;
+    if (st.mag) out.mag = (out.mag ?? 0) + st.mag;
   }
   out.move = Math.max(1, out.move);
   out.speed = Math.max(1, out.speed);
@@ -146,7 +147,16 @@ export function usePotion(s: Save, itemId: string): Item | null {
 export function ensureGear(s: Save): void {
   if (s.inventory === undefined) {
     s.inventory = { [HERB_POTION]: 2, [MP_TONIC]: 1 };
-    s.equipment = { ...(s.equipment ?? {}), hero: { weapon: 'wooden_sword', armor: 'padded_vest' } };
+    const wizard = s.jobs?.hero === 'mage';
+    s.equipment = { ...(s.equipment ?? {}), hero: wizard
+      ? { weapon: 'apprentice_staff', armor: 'apprentice_robe' } : { weapon: 'wooden_sword', armor: 'padded_vest' } };
+  }
+  // Games started before magic gear get a first staff and robe, so the Wizard job can be tried right away.
+  // New games always have a chosen hero job and set the flag before this point.
+  if (!s.flags?.magicGift) {
+    add(s, 'apprentice_staff', 1);
+    add(s, 'apprentice_robe', 1);
+    s.flags = { ...s.flags, magicGift: true };
   }
   s.equipment ??= {};
 }

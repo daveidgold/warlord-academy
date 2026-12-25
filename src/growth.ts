@@ -1,5 +1,7 @@
 import { ANIMALS, HERO, UnitDef } from './data/units';
-import { JOB_MAX, Job, jobById, jobLevelOf, jobsFor } from './data/jobs';
+import { FAV_BONUS, JOB_MAX, Job, isMagicWeapon, jobById, jobLevelOf, jobsFor } from './data/jobs';
+import { Ability, Skill, TALENT_SLOTS, Talent, abilitiesOf, abilityById } from './data/skills';
+import { ITEMS } from './gear/items';
 import { applyGear } from './gear/gear';
 import type { Save } from './state';
 
@@ -66,7 +68,7 @@ export function setJob(s: Save, id: string, jobId: string): boolean {
 
 function applyJob(def: UnitDef, j: Job, jobLv: number, mastered: Job[]): UnitDef {
   const out = { ...def, role: j.id === 'native' ? def.role : j.name, power: j.power ?? def.power };
-  const add = (k: string, v: number) => { (out as unknown as Record<string, number>)[k] += v; };
+  const add = (k: string, v: number) => { const n = out as unknown as Record<string, number>; n[k] = (n[k] ?? 0) + v; };
   for (const [k, v] of Object.entries(j.mods)) add(k, v!);
   add('hp', jobLv - 1); // each job level makes you a little tougher
   if (j.block) out.block = (out.block ?? out.def * 3) + j.block;
@@ -92,6 +94,80 @@ export function grantJp(s: Save, gains: Record<string, number>): JobUp[] {
   }
   return ups;
 }
+
+// ===================== Skills and talents, bought with job points =====================
+export const learnedIds = (s: Save, id: string): string[] => s.learned?.[id] ?? [];
+export const hasLearned = (s: Save, id: string, ability: string) => learnedIds(s, id).includes(ability);
+
+/** Job points not spent yet. Job levels count every point ever earned, so spending never lowers them. */
+export function pointsLeft(s: Save, id: string, job: string): number {
+  const spent = abilitiesOf(job).filter((a) => hasLearned(s, id, a.id)).reduce((n, a) => n + a.jp, 0);
+  return Math.max(0, jpOf(s, id, job) - spent);
+}
+export function canLearn(s: Save, id: string, a: Ability): boolean {
+  const j = jobById(a.job);
+  return !!j && jobUnlocked(s, id, j) && !hasLearned(s, id, a.id) && pointsLeft(s, id, a.job) >= a.jp;
+}
+/** Everything this teammate could learn right now. */
+export const learnable = (s: Save, id: string): Ability[] =>
+  jobsFor(kindOf(id)).flatMap((j) => abilitiesOf(j.id)).filter((a) => canLearn(s, id, a));
+
+export function learn(s: Save, id: string, abilityId: string): boolean {
+  const a = abilityById(abilityId);
+  if (!a || !canLearn(s, id, a)) return false;
+  s.learned = { ...s.learned, [id]: [...learnedIds(s, id), a.id] };
+  // A first talent goes straight on, so it helps without another step.
+  if (a.kind === 'talent' && wornTalents(s, id).length < TALENT_SLOTS) toggleTalent(s, id, a.id);
+  return true;
+}
+
+export const wornTalents = (s: Save, id: string): Talent[] =>
+  (s.talents?.[id] ?? []).filter((t) => hasLearned(s, id, t)).map(abilityById)
+    .filter((a): a is Talent => a?.kind === 'talent').slice(0, TALENT_SLOTS);
+
+/** Put a learned talent on or take it off. Returns false when both slots are full. */
+export function toggleTalent(s: Save, id: string, talentId: string): boolean {
+  const cur = wornTalents(s, id).map((t) => t.id);
+  if (cur.includes(talentId)) s.talents = { ...s.talents, [id]: cur.filter((t) => t !== talentId) };
+  else if (cur.length >= TALENT_SLOTS || !hasLearned(s, id, talentId) || abilityById(talentId)?.kind !== 'talent') return false;
+  else s.talents = { ...s.talents, [id]: [...cur, talentId] };
+  return true;
+}
+
+const learnedSkills = (s: Save, id: string, job: string): Skill[] =>
+  abilitiesOf(job).filter((a): a is Skill => a.kind === 'skill' && hasLearned(s, id, a.id));
+
+/** Jobs that can come along as a second job: any other job with a learned skill. */
+export const secondJobs = (s: Save, id: string): Job[] =>
+  jobsFor(kindOf(id)).filter((j) => j.id !== jobOf(s, id).id && learnedSkills(s, id, j.id).length > 0);
+export const secondJobOf = (s: Save, id: string): Job | undefined => secondJobs(s, id).find((j) => j.id === s.second?.[id]);
+export function setSecondJob(s: Save, id: string, job: string | undefined): void {
+  const next = { ...s.second };
+  if (job) next[id] = job; else delete next[id];
+  s.second = next;
+}
+
+/** Skills ready to use in battle: the current job's, then the second job's. */
+export function battleSkills(s: Save, id: string): Skill[] {
+  const second = secondJobOf(s, id);
+  return [...learnedSkills(s, id, jobOf(s, id).id), ...(second ? learnedSkills(s, id, second.id) : [])];
+}
+
+/** Talent stats, and the bonus for holding the job's favourite kind of weapon. */
+function applyExtras(s: Save, id: string, def: UnitDef): UnitDef {
+  const out = { ...def };
+  const add = (k: string, v: number) => { const n = out as unknown as Record<string, number>; n[k] = (n[k] ?? 0) + v; };
+  for (const t of wornTalents(s, id)) {
+    for (const [k, v] of Object.entries(t.stats ?? {})) add(k, v!);
+    if (t.perk === 'float') out.floats = true;
+  }
+  if (hasFavWeapon(s, id)) {
+    if (isMagicWeapon(jobOf(s, id).fav)) add('mag', FAV_BONUS.mag); else add('atk', FAV_BONUS.atk);
+  }
+  return out;
+}
+export const hasFavWeapon = (s: Save, id: string): boolean =>
+  ITEMS[s.equipment?.[id]?.weapon ?? '']?.kind === jobOf(s, id).fav;
 
 // ===================== Animal color forms =====================
 export type Tier = 'common' | 'rare' | 'legendary';
@@ -191,7 +267,7 @@ function applyVariant(def: UnitDef, v?: Variant): UnitDef {
 
 /** Everything that makes a teammate who they are right now: level, role or colour form, then gear. */
 export function unitDefFor(s: Save, id: string): UnitDef {
-  return applyGear(baseDefFor(s, id), s.equipment?.[id]);
+  return applyExtras(s, id, applyGear(baseDefFor(s, id), s.equipment?.[id]));
 }
 
 /** Level plus role or colour form, before gear. */

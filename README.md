@@ -6,6 +6,7 @@ your team of **real animals** and free the ancient lands from the evil Warlord V
 - Grid-based tactics battles: move, attack, or use a ⚡ Power Move
 - Power Moves ask a question: right answer = double damage plus a special effect
 - Questions adapt: 3 right in a row moves up a level, 2 misses moves down
+- Jobs with skill books: battles earn job points that buy skills and talents, from Squire to Wizard, Star Seer and Spirit Caller
 - Every animal is real, with Field Notes facts
 - Win gold and crafting supplies (wood, herbs, iron)
 

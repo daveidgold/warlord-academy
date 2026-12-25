@@ -4,7 +4,7 @@ import { allPlaces, landOf } from '../data/countries';
 import { ITEMS } from '../gear/items';
 import { ensureGear } from '../gear/gear';
 import { STUDY_GAIN, activeTeam, addTeamMp, getMp, mpMax, teamFull, teamIds } from '../mp';
-import { heroEmoji, jobOf } from '../growth';
+import { heroEmoji, jobOf, learnable } from '../growth';
 import { pickFor, recordFor } from '../parent';
 import { tutorHooks } from '../tutor';
 import { historyQuestion } from '../questions/history';
@@ -145,10 +145,11 @@ export function overworld(s: Save): void {
       `${getMp(s, id)}`);
   }));
 
+  const ready = teamIds(s).some((id) => learnable(s, id).length > 0);
   mount(h('div', { class: `scene ow-scene ${def.theme.cls}` },
     hud(s),
     h('div', { class: 'ow-head' }, h('h2', {}, `${land.emoji} ${land.name}`), mpRow,
-      h('button', { class: 'small team-open', onclick: () => { if (busy) return; leave(); teamScreen(s, () => worldMapReturn(s)); } }, '🧑‍🤝‍🧑 Team')),
+      h('button', { class: 'small team-open', onclick: () => { if (busy) return; leave(); teamScreen(s, () => worldMapReturn(s)); } }, '🧑‍🤝‍🧑 Team and jobs', ready ? h('span', { class: 'pts' }, '📖 New skill!') : '')),
     viewport,
     toast,
     h('p', { class: 'hint' }, `${nextHint(s)} · Walk with arrow keys or tap a spot.`),

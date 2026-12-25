@@ -805,12 +805,13 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
   position: absolute; left: 0; top: 0; width: var(--tile); height: var(--tile); pointer-events: none; z-index: 190 !important;
   transform: translate(calc(var(--px) * 1px - 50%), calc(var(--py) * 1px - 90%)) scale(var(--ps));
 }
-.mcircle i { position: absolute; left: 50%; top: 100%; width: 120%; height: 44%; translate: -50% -50%; border-radius: 50%;
-  border: 3px dashed var(--ec); box-shadow: 0 0 14px 3px var(--eg), inset 0 0 12px var(--eg); animation: mspin 1s linear infinite, mgrow .3s ease-out; }
-.mcircle b { position: absolute; left: 50%; top: 100%; width: 80%; height: 28%; translate: -50% -50%; border-radius: 50%;
-  border: 2px solid var(--ec); opacity: .8; animation: mspin 1.4s linear infinite reverse; }
+.mcircle i { position: absolute; left: 50%; top: 100%; width: 130%; height: 130%; translate: -50% -50%; border-radius: 50%; transform: scaleY(.38);
+  border: 3px dashed var(--ec); box-shadow: 0 0 14px 3px var(--eg), inset 0 0 12px var(--eg); animation: mspin 2.4s linear infinite, mgrow .3s ease-out; }
+.mcircle b { position: absolute; left: 50%; top: 100%; width: 88%; height: 88%; translate: -50% -50%; border-radius: 50%; transform: scaleY(.38);
+  border: 4px dotted var(--ec); opacity: .9; animation: mspin 3s linear infinite reverse; }
 .mcircle.done { opacity: 0; transition: opacity .35s; }
-@keyframes mspin { to { rotate: 360deg; } }
+/* spin first, then lie flat on the ground */
+@keyframes mspin { from { transform: scaleY(.38) rotate(0); } to { transform: scaleY(.38) rotate(360deg); } }
 @keyframes mgrow { from { scale: 0; } }
 .unit.casting .sprite { filter: drop-shadow(0 0 6px var(--cast, #b98cff)) drop-shadow(0 0 12px var(--cast, #b98cff)); animation: castlift .52s ease-in-out; }
 .unit.casting .sprite .arm { transform-origin: 20% 80%; transform: rotate(-45deg); }
@@ -959,3 +960,41 @@ button.revive { background: #6a2d5a; border-color: #ff8ad8; }
 
 /* Selected option in a row of toggle buttons. */
 button.small.on { outline: 2px solid #f2c14e; outline-offset: 1px; }
+
+/* ===== Skills, talents and status effects ===== */
+.el-frost { --ec: #e6fbff; --eg: #4fc3ff; }
+.el-star { --ec: #fff6d0; --eg: #a77bff; }
+.skystrike.el-star i { border-radius: 50% 50% 10% 10%; }
+.tile.help { background: #4fd08abb !important; cursor: pointer; }
+.actions button.skills { background: #4a3a7a; }
+.actions button small { display: block; font-size: .78rem; font-weight: 400; opacity: .85; line-height: 1.25; }
+.unit .statuses { position: absolute; left: 50%; bottom: -8%; translate: -50% 0; font-size: .8rem; line-height: 1; white-space: nowrap; z-index: 4; pointer-events: none; filter: drop-shadow(0 1px 2px #000); }
+.unit.warded .emoji { filter: drop-shadow(0 0 5px #b98cff) drop-shadow(0 0 10px #8c5bff); }
+.float.status { color: #e6d0ff; font-size: 1rem; }
+.status-line { color: #e6d0ff; }
+.spirit-rise { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 207 !important; display: grid; place-items: center; }
+.spirit-rise > * { grid-area: 1 / 1; }
+.spirit-rise b { font-size: calc(var(--tile) * 1.1); line-height: 1; filter: sepia(1) hue-rotate(130deg) saturate(1.6) brightness(1.35) drop-shadow(0 0 12px #7af0ff); animation: spirit-rise 1.2s ease-out forwards; }
+.spirit-rise i { width: calc(var(--tile) * 1.6); height: calc(var(--tile) * 1.6); border-radius: 50%; background: radial-gradient(circle, #c8fff4aa, #4fd0d044 50%, transparent 70%); animation: spirit-mist 1.2s ease-out forwards; }
+@keyframes spirit-rise { 0% { opacity: 0; transform: translateY(45%) scale(.5); } 35% { opacity: .9; transform: translateY(-12%) scale(1.1); } 55% { opacity: .9; transform: none; } 100% { opacity: 0; transform: translateY(-30%) scale(1.15); } }
+@keyframes spirit-mist { 0% { opacity: 0; scale: .3; } 40% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.5; } }
+.pick .fav { color: #ffd98a; }
+
+.job.viewing { outline: 3px solid #b98cff; }
+.job.chosen.viewing { outline-color: var(--gold); }
+.job.locked { opacity: .65; }
+.team-open .pts { margin-left: 8px; }
+.pts { display: inline-block; background: linear-gradient(90deg, #b06aff, #ff8ad8); color: #1a1030; font-weight: 800; border-radius: 99px; padding: 1px 9px; font-size: .78rem; }
+.book { border: 2px solid #b98cff66; background: linear-gradient(170deg, #2b2348, #1b2036); }
+.book-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.book-head h3 { margin: 0; flex: 1 1 200px; }
+.skills-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin-top: 10px; }
+.skill { display: grid; grid-template-columns: 44px 1fr; gap: 2px 10px; background: #0f132099; border: 2px solid #ffffff1a; border-radius: 14px; padding: 10px; }
+.skill > .ic { font-size: 1.9rem; grid-row: span 3; }
+.skill.known { border-color: #b98cff; }
+.skill.talent { background: #2a251899; }
+.skill .sub { margin: 0; }
+.skill button { justify-self: start; margin-top: 4px; }
+.loadout { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+.path-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+@media (prefers-reduced-motion: reduce) { .spirit-rise { display: none; } }

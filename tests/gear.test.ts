@@ -108,7 +108,7 @@ describe('ensureGear', () => {
     const s = newSave('Gio', 'fox');
     ensureGear(s);
     const snap = JSON.stringify(s);
-    expect(s.inventory).toEqual({ herb_potion: 2, mp_tonic: 1 });
+    expect(s.inventory).toEqual({ herb_potion: 2, mp_tonic: 1, apprentice_staff: 1, apprentice_robe: 1 });
     expect(s.equipment!.hero).toEqual({ weapon: 'wooden_sword', armor: 'padded_vest' });
     equip(s, 'hero', 'weapon', undefined);
     ensureGear(s);

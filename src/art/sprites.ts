@@ -62,6 +62,8 @@ const HERO_OUTFIT: Record<string, Partial<Biped>> = {
   ninja: { outfit: '#2e2e3e', weapon: 'shuriken', mask: true },
   mage: { outfit: '#6a3fb8', weapon: 'staff' },
   sage: { outfit: '#3fa0d8', weapon: 'staff' },
+  seer: { outfit: '#1f2a5e', weapon: 'staff' },
+  caller: { outfit: '#2f7a78', weapon: 'staff' },
 };
 
 export function heroSpec(role: string, grown: boolean): Biped {
@@ -94,6 +96,8 @@ const star = (x: number, y: number, r: number, fill: string) => {
 const WIZ: Record<string, { hat: string; shade: string; trim: string; charm: 'moon' | 'bolt' | 'eye' }> = {
   mage: { hat: '#6a3fc4', shade: '#3e2088', trim: '#f2c230', charm: 'moon' },
   sage: { hat: '#3f9ee0', shade: '#2266a8', trim: '#ffe24a', charm: 'bolt' },
+  seer: { hat: '#232f6e', shade: '#131a44', trim: '#ffe9a8', charm: 'moon' },
+  caller: { hat: '#2f8a86', shade: '#1a5552', trim: '#c8fff4', charm: 'eye' },
   mystic: { hat: '#3a4bb0', shade: '#1e2766', trim: '#f2c230', charm: 'eye' },
 };
 
