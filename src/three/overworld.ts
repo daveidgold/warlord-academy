@@ -354,7 +354,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
 
   const scene = new THREE.Scene();
   scene.background = skyTexture(land);
-  scene.fog = new THREE.Fog(fogColor(land), 16, 34);
+  scene.fog = new THREE.Fog(fogColor(land), 15, 31);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.35;
@@ -371,7 +371,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
   const hash = (x: number, y: number) => (((x * 73856093) ^ (y * 19349663)) >>> 0) / 4294967296;
 
   // ---------- the ground: one smooth sheet, coloured by what each tile is
-  const MARGIN = 9, S = 4;
+  const MARGIN = map[0][0] === '~' ? 9 : 13, S = 4;
   const NX = (W + 2 * MARGIN) * S + 1, NZ = (H + 2 * MARGIN) * S + 1;
   const grass = look.grass.map((c) => new THREE.Color(c)), path = new THREE.Color(land === 'isles' ? '#c8b088' : land === 'ironhold' ? '#cfae74' : '#dcc490');
   const sand = new THREE.Color('#e0d0a0'), forest = new THREE.Color(look.leaf[0]).lerp(new THREE.Color(look.grass[1]), 0.5), rockG = new THREE.Color(look.rock).lerp(new THREE.Color(look.grass[0]), 0.35);
@@ -400,12 +400,21 @@ export function createOverworldView(o: Opts): OverworldView | null {
   geo.computeVertexNormals();
   const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
   ground.receiveShadow = true; scene.add(ground);
-  // far land under the fog, so the edge of the world never shows
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: at(0, 0) === '~' ? '#d8c89a' : look.grass[1], roughness: 1 }));
-  far.rotation.x = -Math.PI / 2; far.position.y = at(0, 0) === '~' ? -0.56 : -0.02; scene.add(far);
+  // far land under the fog, so the edge of the world never shows. Lands ringed by sea sit in an
+  // endless ocean; lands ringed by forest get endless plain around the ground sheet (not over it).
+  const sea = at(0, 0) === '~', TW = W + 2 * MARGIN, TH = H + 2 * MARGIN;
+  let farGeo: THREE.BufferGeometry;
+  if (sea) farGeo = new THREE.PlaneGeometry(200, 200);
+  else {
+    const sh = new THREE.Shape([new THREE.Vector2(-100, -100), new THREE.Vector2(100, -100), new THREE.Vector2(100, 100), new THREE.Vector2(-100, 100)]);
+    sh.holes.push(new THREE.Path([new THREE.Vector2(-TW / 2, -TH / 2), new THREE.Vector2(-TW / 2, TH / 2), new THREE.Vector2(TW / 2, TH / 2), new THREE.Vector2(TW / 2, -TH / 2)]));
+    farGeo = new THREE.ShapeGeometry(sh);
+  }
+  const far = new THREE.Mesh(farGeo, new THREE.MeshStandardMaterial({ color: sea ? '#d8c89a' : look.leaf[0], roughness: 1 }));
+  far.rotation.x = -Math.PI / 2; far.position.y = sea ? -0.62 : 0.02; scene.add(far);
 
   // water: a gently moving sheet over the low ground
-  const wgeo = new THREE.PlaneGeometry(200, 200, 100, 100); wgeo.rotateX(-Math.PI / 2);
+  const wgeo = sea ? new THREE.PlaneGeometry(200, 200, 100, 100) : new THREE.PlaneGeometry(TW, TH, TW, TH); wgeo.rotateX(-Math.PI / 2);
   const water = new THREE.Mesh(wgeo, new THREE.MeshStandardMaterial({ color: look.water, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.82 }));
   water.position.y = WATER_Y; water.receiveShadow = true; scene.add(water);
   const wpos = wgeo.attributes.position as THREE.BufferAttribute;
@@ -596,7 +605,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
       v.copy(m.g.position); v.y += m.lift; v.project(camera);
       const vis = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
       m.label.style.display = vis ? '' : 'none';
-      if (vis) m.label.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+      if (vis) m.label.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${Math.max(26, ((1 - v.y) / 2) * h)}px)`;
     }
   };
   renderer.setAnimationLoop(frame);
