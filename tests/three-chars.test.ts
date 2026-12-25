@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { CHARS, animate, hasModel } from '../src/three/chars';
+import * as THREE from 'three';
+import { CHARS, animate } from '../src/three/chars';
+import { MODELS, hasModel } from '../src/three/models';
+import { ANIMALS, ENEMIES } from '../src/data/units';
 import { ITEM_LIST } from '../src/gear/items';
 
 describe('3D characters', () => {
-  it('has models for the first cast', () => {
-    for (const id of ['hero', 'bear', 'macaque', 'wolf', 'fang', 'boar']) expect(hasModel(id)).toBe(true);
-    expect(hasModel('raven')).toBe(false);
+  it('has a model for every friend and enemy', () => {
+    for (const id of ['hero', ...Object.keys(ANIMALS), ...Object.keys(ENEMIES)]) expect(hasModel(id), id).toBe(true);
+    expect(hasModel('nobody')).toBe(false);
   });
 
   it('builds every character with every piece of gear it could wear, and poses it', () => {
     const items = ITEM_LIST.filter((i) => i.slot !== 'potion');
-    for (const id of Object.keys(CHARS)) {
+    for (const id of Object.keys(MODELS)) {
       for (const it of items) {
         const gear = { [it.slot]: it.id };
-        const r = CHARS[id](gear);
+        const r = MODELS[id](gear);
         expect(r.root.children.length).toBeGreaterThan(0);
         for (const a of [{}, { walk: 0.3 }, { attack: 0.4 }, { cast: true }, { hurt: 0.5 }, { ko: true }, { guard: true }, { aim: true }]) animate(r, 1.5, a);
       }
@@ -26,8 +29,7 @@ describe('3D characters', () => {
     expect(plain.handR.getObjectByName('weapon')).toBeUndefined();
     expect(armed.handR.getObjectByName('weapon')).toBeDefined();
     expect(armed.chest.getObjectByName('charm')).toBeDefined();
-    let n0 = 0, n1 = 0;
-    plain.root.traverse(() => n0++); armed.root.traverse(() => n1++);
-    expect(n1).toBeGreaterThan(n0 + 10);
+    const verts = (o: THREE.Object3D) => { let n = 0; o.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) n += m.geometry.getAttribute('position').count; }); return n; };
+    expect(verts(armed.root)).toBeGreaterThan(verts(plain.root) + 1000);
   });
 });

@@ -9,7 +9,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Battle, Unit } from '../battle/logic';
 import { buildBoard, fogColor, skyTexture } from './board';
-import { animate, CHARS, Gear, Rig, Act } from './chars';
+import { animate, Gear, Rig, Act } from './chars';
+import { MODELS } from './models';
 
 export interface Look {
   /** Id of a 3D model, if there is one. */
@@ -165,8 +166,8 @@ export function createBattleView(o: Opts): BattleView | null {
     const look = o.look(u);
     const holder = new THREE.Group();
     let body: THREE.Object3D, rig: Rig | undefined, card: THREE.Mesh | undefined, height = 1.2;
-    if (look.model && CHARS[look.model]) {
-      rig = CHARS[look.model](look.gear ?? {});
+    if (look.model && MODELS[look.model]) {
+      rig = MODELS[look.model](look.gear ?? {});
       body = rig.root; height = new THREE.Box3().setFromObject(rig.root).getSize(new THREE.Vector3()).y;
     } else {
       const m = new THREE.MeshBasicMaterial({ transparent: false, alphaTest: 0.5, side: THREE.DoubleSide, color: '#f2f2f2' });

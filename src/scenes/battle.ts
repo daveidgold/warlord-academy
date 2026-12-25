@@ -17,7 +17,7 @@ import { STATUS, Skill, Status } from '../data/skills';
 import { SkillResult, addStatus, affected, resolveSkill, skillRange, skillTargets, statusEnd, statusStart, stepBehind } from '../battle/skills';
 import { hasSprite, spriteSvg } from '../art/sprites';
 import { BattleView, Look, createBattleView } from '../three/view';
-import { hasModel } from '../three/chars';
+import { hasModel } from '../three/models';
 import { heroPortrait } from '../art/portraits';
 import { ITEMS, ITEM_LIST } from '../gear/items';
 import { FOCUS_GAIN, getMp, mpMax, setMp, teamIds } from '../mp';
@@ -153,7 +153,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     const look3d = (u: Unit): Look => {
       const key = u.team === 'ally' ? u.key : undefined;
       const v = key && key !== 'hero' ? variantOf(save, key) : undefined;
-      return { model: hasModel(u.def.id) ? u.def.id : undefined, gear: key ? { ...(save.equipment?.[key] ?? {}) } : {}, svg: artFor(u) || undefined, emoji: u.def.emoji, filter: v?.filter };
+      return { model: hasModel(u.def.id) ? u.def.id : undefined, gear: key ? { ...(save.equipment?.[key] ?? {}), job: jobOf(save, key).id } : {}, svg: artFor(u) || undefined, emoji: u.def.emoji, filter: v?.filter };
     };
     view = createBattleView({
       stage, b, theme: def.theme, seed: hashId(def.id), tiles, sprites, look: look3d, reduced: reducedMotion(),

@@ -4,6 +4,7 @@
  * Gear (weapon, armor, charm) is attached as real parts, so what is equipped is what you see.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type V3 = [number, number, number];
 const mats = new Map<string, THREE.Material>();
@@ -75,6 +76,10 @@ export interface Rig {
   armL: THREE.Group; armR: THREE.Group; handL: THREE.Group; handR: THREE.Group;
   legL: THREE.Group; legR: THREE.Group; tail?: THREE.Group; chest: THREE.Group;
   ghosts?: THREE.Group[];
+  /** Flyers hover above the ground and beat their wings. */
+  fly?: boolean;
+  /** Parts that slowly turn (auras, orbiting sparks). */
+  spin?: THREE.Object3D[];
   kind: string; t0: number;
 }
 interface Build {
@@ -84,6 +89,10 @@ interface Build {
   headR: number; neck: number; hunch: number;
   muscle?: boolean; belly?: boolean;
   fur: string; furDark: string; belly2: string; skin?: string; footColor?: string;
+  /** Birds: arms are wings of this colour. */
+  wing?: string;
+  /** Snakes and scorpions: no legs drawn (the builder adds its own lower body). */
+  noLegs?: boolean;
 }
 
 function rig(kind: string, b: Build, clothTorso?: THREE.Material, legM?: THREE.Material): Rig {
@@ -92,8 +101,10 @@ function rig(kind: string, b: Build, clothTorso?: THREE.Material, legM?: THREE.M
   const hips = group(root, 'hips', [0, b.legLen, 0]);
   const mkLeg = (side: number) => {
     const L = group(hips, side < 0 ? 'legL' : 'legR', [side * b.stance, 0, 0]);
+    if (b.noLegs) return L;
     limbDown(L, b.legR, b.legLen, legM ?? furM);
-    ball(L, b.legR * 1.25, mat(b.footColor ?? b.furDark), [0, -b.legLen + b.legR * 0.7, b.legR * 0.6], [1, 0.62, 1.5]);
+    if (b.wing) for (const a of [-0.5, 0, 0.5]) cone(L, b.legR * 0.5, b.legR * 3, mat(b.footColor ?? '#e0a030'), [Math.sin(a) * b.legR * 1.6, -b.legLen + b.legR * 0.3, Math.cos(a) * b.legR * 1.6], [Math.PI / 2, 0, -a], 6);
+    else ball(L, b.legR * 1.25, mat(b.footColor ?? b.furDark), [0, -b.legLen + b.legR * 0.7, b.legR * 0.6], [1, 0.62, 1.5]);
     return L;
   };
   const legL = mkLeg(-1), legR = mkLeg(1);
@@ -116,13 +127,17 @@ function rig(kind: string, b: Build, clothTorso?: THREE.Material, legM?: THREE.M
   const mkArm = (side: number) => {
     const A = group(chest, side < 0 ? 'armL' : 'armR', [side * (tx + b.armR * 0.6), ty * 0.32, 0]);
     A.rotation.z = side * 0.12;
-    if (b.muscle) {
+    if (b.wing) { // a wing: broad feathered paddle with tip feathers
+      const wm = mat(b.wing);
+      ball(A, 1, wm, [side * b.armR * 0.6, -b.armLen * 0.45, -b.armR * 0.6], [b.armR * 1.3, b.armLen * 0.6, b.armR * 3.2]);
+      for (let i = 0; i < 4; i++) cone(A, b.armR * 0.9, b.armLen * 0.45, wm, [side * b.armR * 0.6, -b.armLen * 0.95, -b.armR * (2.4 - i * 1.4)], [Math.PI, 0, 0], 6);
+    } else if (b.muscle) {
       ball(A, b.armR * 1.7, furM, [side * 0.01, -b.armR * 0.3, 0]); // deltoid
       ball(A, b.armR * 1.35, furM, [0, -b.armLen * 0.32, b.armR * 0.35], [1, 1.3, 1.05]); // bicep
       limbDown(A, b.armR * 1.15, b.armLen, furM);
     } else limbDown(A, b.armR, b.armLen, furM);
     const hand = group(A, side < 0 ? 'handL' : 'handR', [0, -b.armLen, 0]);
-    ball(hand, b.armR * (b.muscle ? 1.55 : 1.3), mat(b.skin ?? b.furDark), [0, 0, 0], [1, 1.05, 1]);
+    if (!b.wing) ball(hand, b.armR * (b.muscle ? 1.55 : 1.3), mat(b.skin ?? b.furDark), [0, 0, 0], [1, 1.05, 1]);
     return { A, hand };
   };
   const L = mkArm(-1), R = mkArm(1);
@@ -143,7 +158,7 @@ function tailLong(r: Rig, b: Build, color: string, pts: V3[], rad = 0.035) {
 }
 
 // ------------------------------------------------------------------ gear
-export interface Gear { weapon?: string; armor?: string; charm?: string }
+export interface Gear { weapon?: string; armor?: string; charm?: string; /** Job id: dresses the character for it. */ job?: string }
 
 function sword(hand: THREE.Group, tier: number) {
   const g = group(hand, 'weapon', [0, -0.02, 0.04]);
@@ -274,7 +289,47 @@ function armorAnimal(r: Rig, b: Build, id: string) {
     }
   }
 }
+/** A pointed wizard's hat whose tip flops back. */
+function hat(H: THREE.Object3D, R: number, color: string, band: string, y: number, star?: string) {
+  const m = mat(color, 0.85), g = group(H, 'hat', [0, y, -R * 0.05]);
+  g.rotation.x = -0.12;
+  add(g, new THREE.CylinderGeometry(R * 1.5, R * 1.5, R * 0.06, 28), m);
+  add(g, new THREE.CylinderGeometry(R * 0.98, R * 1.0, R * 0.16, 24), mat(band, 0.6), [0, R * 0.09, 0]);
+  cone(g, R * 0.98, R * 1.15, m, [0, R * 0.62, 0], [0, 0, 0], 24);
+  const tip = group(g, 'tip', [0, R * 1.08, 0]); tip.rotation.x = -0.75;
+  cone(tip, R * 0.38, R * 0.75, m, [0, R * 0.3, 0], [0, 0, 0], 16);
+  if (star) ball(g, R * 0.15, glow(star), [0, R * 0.42, R * 0.72], [1, 1, 0.4]);
+  return g;
+}
+function hood(H: THREE.Object3D, R: number, color: string) {
+  add(H, new THREE.SphereGeometry(R * 1.12, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), mat(color, 0.9), [0, R * 0.02, -R * 0.06], [1, 1, 1], [-0.55, 0, 0]);
+  cone(H, R * 0.35, R * 0.6, mat(color, 0.9), [0, R * 0.6, -R * 0.85], [-2.0, 0, 0], 10);
+}
+/** Little extras that show an animal's job at a glance. */
+function jobGear(r: Rig, b: Build, job: string) {
+  const R = b.headR;
+  if (job === 'swift' && !(r as any).scarf) {
+    const m = mat('#36b8ff', 0.85);
+    add(r.chest, new THREE.TorusGeometry(b.torso[0] * 0.6, 0.025, 8, 20), m, [0, b.torso[1] * 0.55, 0], [1, 1, 1], [Math.PI / 2 + 0.15, 0, 0]);
+    const t = group(r.chest, 'scarfTail', [b.torso[0] * 0.3, b.torso[1] * 0.5, -b.torso[2] * 0.7]);
+    tube(t, [[0, 0, 0], [0.04, -0.03, -0.12], [0.1, -0.06, -0.24], [0.15, -0.04, -0.36]], 0.022, m);
+    (r as any).scarf = t;
+  }
+  if (job === 'shield' && !r.handL.getObjectByName('shield')) {
+    const sh = group(r.handL, 'shield', [-0.03, 0.02, 0.06]);
+    add(sh, new THREE.CylinderGeometry(0.14, 0.14, 0.035, 24), mat('#3a6ad0', 0.5, 0.2), [0, 0, 0], [1, 1, 1], [Math.PI / 2, 0, Math.PI / 2]);
+    add(sh, new THREE.TorusGeometry(0.14, 0.014, 6, 24), mat('#d8e0ea', 0.3, 0.85), [0, 0, 0], [1, 1, 1], [0, Math.PI / 2, 0]);
+    ball(sh, 0.04, mat('#d8e0ea', 0.3, 0.85), [-0.02, 0, 0], [0.4, 1, 1]);
+    sh.rotation.y = -0.6;
+  }
+  if (job === 'druid') {
+    add(r.head, new THREE.TorusGeometry(R * 0.92, R * 0.06, 6, 24), mat('#4a8a3a'), [0, R * 0.55, 0], [1, 1, 1], [Math.PI / 2 - 0.15, 0, 0]);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; ball(r.head, R * 0.16, mat(i % 2 ? '#6ac85a' : '#3f9a3a'), [Math.sin(a) * R * 0.92, R * 0.6, Math.cos(a) * R * 0.92], [0.5, 0.25, 1], [0, a, 0.4]); }
+  }
+  if (job === 'mystic') hat(r.head, R * 0.85, '#4a2a8a', '#f2c230', R * 0.7, '#ffe066');
+}
 function gearUp(r: Rig, b: Build, gear: Gear, who: 'hero' | 'animal') {
+  if (who === 'animal' && gear.job) jobGear(r, b, gear.job);
   const w = gear.weapon ?? '';
   const tier = /steel|eagle|starfall|moonstone/.test(w) ? 3 : /iron|long|moon/.test(w) ? 2 : 1;
   if (/sword/.test(w)) sword(r.handR, tier);
@@ -292,8 +347,15 @@ function gearUp(r: Rig, b: Build, gear: Gear, who: 'hero' | 'animal') {
 function hero(gear: Gear): Rig {
   const b: Build = { legLen: 0.32, legR: 0.055, stance: 0.075, torso: [0.15, 0.2, 0.11], armLen: 0.3, armR: 0.045, shoulder: 0, headR: 0.25, neck: 0.02, hunch: -0.04,
     fur: '#f2c49b', furDark: '#5a3a22', belly2: '#f2c49b', skin: '#f2c49b', footColor: '#5a3a22' };
-  const tunic = mat('#3b7bd8', 0.9);
-  const r = rig('hero', b, tunic, mat('#5a4636'));
+  const job = gear.job ?? 'squire';
+  const LOOK: Record<string, { tunic: string; cape?: string; legs?: string }> = {
+    squire: { tunic: '#3b7bd8', cape: '#c0262e' }, archer: { tunic: '#3f7a3a', legs: '#4a3a2a' }, healer: { tunic: '#f2efe6', cape: '#3a9a5a' },
+    ninja: { tunic: '#26283a', legs: '#26283a' }, mage: { tunic: '#4a3aa8', cape: '#26206a' }, sage: { tunic: '#2a6ab8', cape: '#e8e8f8' },
+    seer: { tunic: '#1e2a6a', cape: '#141a4a' }, caller: { tunic: '#2f7a5a', cape: '#5a3a22' },
+  };
+  const lk = LOOK[job] ?? LOOK.squire;
+  const tunic = mat(lk.tunic, 0.9);
+  const r = rig('hero', b, tunic, mat(lk.legs ?? '#5a4636'));
   // short sleeves and trousers
   for (const A of [r.armL, r.armR]) ball(A, 0.062, tunic, [0, -0.05, 0], [1, 1.2, 1]);
   ball(r.torso, 1, mat('#6a5442'), [0, 0.02, 0], [0.13, 0.08, 0.1]);
@@ -305,7 +367,8 @@ function hero(gear: Gear): Rig {
   for (const s of [-1, 1]) ball(H, 0.055, skin, [s * 0.245, -0.01, -0.01], [0.6, 1, 0.8]);
   ball(H, 0.255, hair, [0, 0.07, -0.035], [1.02, 0.85, 1.0]);
   const tufts: [V3, V3][] = [[[0.0, 0.25, 0.1], [-0.9, 0, 0.1]], [[-0.11, 0.24, 0.07], [-0.8, 0, 0.6]], [[0.12, 0.23, 0.06], [-0.8, 0, -0.6]], [[0.04, 0.27, -0.04], [-0.3, 0, -0.2]], [[-0.07, 0.27, -0.08], [-0.2, 0, 0.4]], [[0.14, 0.17, 0.15], [-1.3, 0, -0.7]], [[-0.15, 0.17, 0.15], [-1.3, 0, 0.8]], [[0.0, 0.19, 0.2], [-1.6, 0, 0.1]]];
-  for (const [p, rot] of tufts) cone(H, 0.062, 0.17, hair, p, rot, 14);
+  const hatted = ['archer', 'ninja', 'mage', 'sage', 'seer'].includes(job);
+  for (const [p, rot] of tufts) if (!hatted || p[1] < 0.2) cone(H, 0.062, 0.17, hair, p, rot, 14);
   const eyeO = { r: 0.058, iris: '#3b82c4', mood: 'hero' as Mood, lid: '#f2c49b' };
   eye(H, [-0.085, -0.01, 0.205], { ...eyeO, side: -1 }); eye(H, [0.085, -0.01, 0.205], { ...eyeO, side: 1 });
   brow(H, [-0.09, 0.075, 0.235], 0.05, -0.18, hair); brow(H, [0.09, 0.075, 0.235], 0.05, 0.18, hair);
@@ -321,11 +384,53 @@ function hero(gear: Gear): Rig {
   const tail = group(r.chest, 'scarfTail', [0.06, 0.12, -0.09]);
   tube(tail, [[0, 0, 0], [0.04, -0.03, -0.12], [0.1, -0.08, -0.26], [0.16, -0.06, -0.4]], 0.028, scarf);
   (r as any).scarf = tail;
+  if (lk.cape) {
   const capeGeo = new THREE.PlaneGeometry(0.34, 0.42, 6, 8);
   const cpos = capeGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < cpos.count; i++) { const x = cpos.getX(i), y = cpos.getY(i); cpos.setZ(i, -0.25 * x * x - (0.21 - y) * 0.25); cpos.setX(i, x * (1 + (0.21 - y) * 0.9)); }
   capeGeo.computeVertexNormals();
-  add(r.chest, capeGeo, new THREE.MeshStandardMaterial({ color: '#c0262e', roughness: 0.85, side: THREE.DoubleSide }), [0, -0.08, -0.12], [1, 1, 1], [0.12, 0, 0]);
+  add(r.chest, capeGeo, new THREE.MeshStandardMaterial({ color: lk.cape, roughness: 0.85, side: THREE.DoubleSide }), [0, -0.08, -0.12], [1, 1, 1], [0.12, 0, 0]);
+  }
+  // dressed for the job
+  if (job === 'archer') {
+    const cap = group(H, 'hat', [0, 0.15, -0.02]); cap.rotation.set(-0.25, 0, 0.12);
+    cone(cap, 0.29, 0.26, mat('#3f7a3a', 0.85), [0, 0.08, 0], [0, 0, 0], 20).scale.set(1, 1, 0.8);
+    add(cap, new THREE.TorusGeometry(0.27, 0.02, 6, 24), mat('#2f5a2a', 0.85), [0, -0.04, 0], [1, 0.8, 1], [Math.PI / 2, 0, 0]);
+    tube(cap, [[0.1, 0.0, -0.08], [0.2, 0.14, -0.15], [0.25, 0.3, -0.24]], 0.016, mat('#d8303a'));
+    const q = group(r.chest, 'quiver', [0.06, 0.02, -0.12]); q.rotation.set(0.15, 0, 0.5);
+    add(q, new THREE.CylinderGeometry(0.04, 0.035, 0.26, 10), mat('#6a4a2a'));
+    for (let i = 0; i < 3; i++) cone(q, 0.016, 0.05, mat('#f2f2f2'), [(i - 1) * 0.018, 0.17, 0], [0, 0, 0], 4);
+  }
+  if (job === 'healer') {
+    add(H, new THREE.TorusGeometry(0.24, 0.016, 6, 28), mat('#4a8a3a'), [0, 0.12, 0], [1, 1, 1], [Math.PI / 2 - 0.2, 0, 0]);
+    for (let i = 0; i < 6; i++) { const a = -1.2 + i * 0.48; ball(H, 0.035, mat('#6ac85a'), [Math.sin(a) * 0.24, 0.14, Math.cos(a) * 0.24], [0.5, 0.25, 1], [0, a, 0.4]); }
+    add(r.chest, new THREE.BoxGeometry(0.03, 0.3, 0.02), mat('#3a9a5a'), [0, -0.02, 0.112]);
+    ball(r.chest, 0.025, glow('#8affa0'), [0, 0.05, 0.12], [1, 1.3, 0.5]);
+  }
+  if (job === 'ninja') {
+    hood(H, 0.25, '#26283a');
+    ball(H, 0.16, mat('#26283a', 0.9), [0, -0.12, 0.13], [1.05, 0.5, 0.75]);
+  }
+  if (job === 'mage') hat(H, 0.25, '#2a2a8a', '#f2c230', 0.13, '#ffe066');
+  if (job === 'sage') {
+    const hg = hat(H, 0.25, '#7ab8ff', '#f2f2f2', 0.13);
+    const bolt = group(hg, 'bolt', [0.12, 0.3, 0.2]);
+    for (let i = 0; i < 3; i++) add(bolt, new THREE.BoxGeometry(0.03, 0.08, 0.015), glow('#ffe066'), [(i % 2) * 0.03, -i * 0.06, 0], [1, 1, 1], [0, 0, i % 2 ? 0.6 : -0.6]);
+  }
+  if (job === 'seer') {
+    hood(H, 0.25, '#1e2a6a');
+    add(H, new THREE.TorusGeometry(0.24, 0.012, 6, 28), mat('#f2c230', 0.3, 0.85), [0, 0.1, 0.02], [1, 1, 1], [Math.PI / 2 - 0.3, 0, 0]);
+    ball(H, 0.03, glow('#cfe6ff'), [0, 0.16, 0.24], [1, 1, 0.5]);
+    for (const s of [-1, 1]) ball(H, 0.018, glow('#ffe066'), [s * 0.12, 0.14, 0.2], [1, 1, 0.5]);
+  }
+  if (job === 'caller') {
+    add(H, new THREE.TorusGeometry(0.25, 0.018, 6, 28), mat('#8a5a32'), [0, 0.1, 0], [1, 1, 1], [Math.PI / 2 - 0.2, 0, 0]);
+    for (let i = 0; i < 3; i++) {
+      const f = group(H, 'feather', [0.12 + i * 0.05, 0.14, -0.1 - i * 0.04]); f.rotation.set(-0.4, 0, -0.35 - i * 0.25);
+      ball(f, 1, mat('#f6f2ea'), [0, 0.14, 0], [0.04, 0.14, 0.012]);
+      ball(f, 1, glow('#6affd8'), [0, 0.25, 0], [0.03, 0.05, 0.014]);
+    }
+  }
   gearUp(r, b, gear, 'hero');
   if (/sword/.test(gear.weapon ?? '')) { // round shield on the off arm
     const sh = group(r.handL, 'shield', [-0.02, 0.02, 0.07]);
@@ -402,7 +507,7 @@ function macaque(gear: Gear): Rig {
     const gh = r.root.clone(true) as THREE.Group;
     const gm = new THREE.MeshBasicMaterial({ color: side < 0 ? '#7fb0ff' : '#c08fff', transparent: true, opacity: 0.18, depthWrite: false });
     gh.traverse((o) => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).material = gm; o.castShadow = false; } });
-    gh.userData.side = side; r.root.add(gh); return gh;
+    gh.userData.side = side; r.root.add(gh); flatten(gh); return gh;
   });
   return r;
 }
@@ -492,9 +597,65 @@ function resetPose(r: Rig) {
   const base = (r as any).base as Record<Joint, { r: THREE.Euler; p: THREE.Vector3; s: THREE.Vector3 }>;
   for (const j of JOINTS) { const o = (r as any)[j] as THREE.Object3D | undefined; const bj = base[j]; if (o && bj) { o.rotation.copy(bj.r); o.position.copy(bj.p); o.scale.copy(bj.s); } }
 }
-const built = (f: (g: Gear) => Rig) => (g: Gear) => captureBase(f(g));
+/** Bake a group that never moves inside itself (an after-image) into one mesh. */
+function flatten(g: THREE.Group) {
+  g.updateMatrixWorld(true);
+  const inv = g.matrixWorld.clone().invert();
+  const meshes: THREE.Mesh[] = [];
+  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+  if (!meshes.length) return;
+  const geos = meshes.map((m) => {
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', m.geometry.getAttribute('position').clone());
+    out.setAttribute('normal', m.geometry.getAttribute('normal').clone());
+    if (m.geometry.index) out.setIndex(m.geometry.index.clone());
+    return out.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)).toNonIndexed();
+  });
+  const merged = mergeGeometries(geos, false);
+  if (!merged) return;
+  const one = new THREE.Mesh(merged, meshes[0].material);
+  for (const c of [...g.children]) g.remove(c);
+  g.add(one);
+}
+/**
+ * Join the plain parts that hang off the same joint and share a material into one mesh,
+ * so a whole team costs a few hundred draw calls instead of a few thousand. Named groups
+ * (weapon, shield, eye, tail...) stay as they are, so the rig still moves the same.
+ */
+function compact(root: THREE.Object3D) {
+  const parents: THREE.Object3D[] = [];
+  root.traverse((o) => { if (!(o as THREE.Mesh).isMesh) parents.push(o); });
+  for (const g of parents) {
+    const buckets = new Map<string, THREE.Mesh[]>();
+    for (const c of g.children) {
+      const m = c as THREE.Mesh;
+      if (!m.isMesh || m.children.length || Array.isArray(m.material) || !m.visible) continue;
+      const key = `${(m.material as THREE.Material).uuid}|${m.geometry.index ? 1 : 0}|${m.castShadow ? 1 : 0}`;
+      const list = buckets.get(key) ?? []; list.push(m); buckets.set(key, list);
+    }
+    for (const list of buckets.values()) {
+      if (list.length < 2) continue;
+      const geos = list.map((m) => {
+        m.updateMatrix();
+        const src = m.geometry, out = new THREE.BufferGeometry();
+        for (const a of ['position', 'normal', 'uv']) { const at = src.getAttribute(a); if (at) out.setAttribute(a, at.clone()); }
+        if (src.index) out.setIndex(src.index.clone());
+        return out.applyMatrix4(m.matrix);
+      });
+      if (geos.some((x) => !x.getAttribute('uv') || !x.getAttribute('normal'))) continue;
+      const merged = mergeGeometries(geos, false);
+      if (!merged) continue;
+      const one = new THREE.Mesh(merged, list[0].material);
+      one.castShadow = list[0].castShadow; one.receiveShadow = true;
+      for (const m of list) g.remove(m);
+      g.add(one);
+    }
+  }
+}
+export const built = (f: (g: Gear) => Rig) => (g: Gear) => { const r = captureBase(f(g)); compact(r.root); return r; };
+export { mat, glow, add, ball, group, limbDown, cone, tube, eye, brow, rig, tailBushy, tailLong, gearUp, sword, bow, staff, kunai, claws, axe, club };
+export type { V3, Mood, Build };
 export const CHARS: Record<string, (g: Gear) => Rig> = { hero: built(hero), bear: built(bear), macaque: built(macaque), wolf: built((g) => wolf(g)), fang: built((g) => wolf(g, true)), boar: built(boar) };
-export const hasModel = (id: string) => id in CHARS;
 
 /** What a character is doing right now; the view fills this in from the battle. */
 export interface Act {
@@ -518,6 +679,13 @@ export function animate(r: Rig, t: number, a: Act) {
   const sc = (r as any).scarf as THREE.Group | undefined;
   if (sc) { sc.rotation.y = Math.sin(k * 3.2) * 0.25; sc.rotation.x = Math.sin(k * 2.1) * 0.12 + (a.walk !== undefined ? -0.4 : 0); }
   r.root.position.y = Math.abs(Math.sin(k * 2.4)) * 0.008;
+  if (r.fly) {
+    const f = Math.sin(k * 7);
+    r.root.position.y += 0.3 + Math.sin(k * 2) * 0.04;
+    r.armL.rotation.z -= 0.5 + f * 0.45; r.armR.rotation.z += 0.5 + f * 0.45;
+    r.legL.rotation.x += 0.5; r.legR.rotation.x += 0.4;
+  }
+  for (const o of r.spin ?? []) o.rotation.y = k * 1.6;
   for (const g of r.ghosts ?? []) {
     const ph = (k * 0.8 + (g.userData.side > 0 ? 0.5 : 0)) % 1;
     g.position.set(g.userData.side * (0.08 + ph * 0.25), 0, -0.05 - ph * 0.1);
