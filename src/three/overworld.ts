@@ -665,7 +665,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
     o.tile(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   }, 10);
 
-  const onWheel = (e: WheelEvent) => { e.preventDefault(); zoomTo = Math.max(0, Math.min(1, zoomTo + e.deltaY * (e.ctrlKey ? 0.01 : 0.0012))); };
+  const onWheel = (e: WheelEvent) => { e.preventDefault(); const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? host.clientHeight : 1); zoomTo = Math.max(0, Math.min(1, zoomTo + px * (e.ctrlKey ? 0.01 : 0.0012))); };
   canvas.addEventListener('wheel', onWheel, { passive: false });
   const fingers = new Map<number, { x: number; y: number }>();
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -693,7 +693,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
     timeBtn.setAttribute('aria-label', `${time.name}. Skip to the next part of the day`); kindBtn.setAttribute('aria-label', `${w.name}. Change the weather`);
   };
   const ambience = createAmbience();
-  let snowOn = 0, wetOn = 0, flash = 0, nextBolt = 6;
+  let flash = 0, nextBolt = 6;
 
   // ---------- frame loop
   const clock = new THREE.Clock();
@@ -701,7 +701,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
   let first = true;
   const frame = () => {
     if (!canvas.isConnected) { dispose(); return; }
-    const dt = Math.min(0.05, clock.getDelta()), t = o.reduced ? 0 : clock.elapsedTime;
+    const raw = clock.getDelta(), dt = Math.min(0.05, raw), t = o.reduced ? 0 : clock.elapsedTime;
     for (const a of [hero, buddy]) {
       if (!a) continue;
       let walking = false;
@@ -724,13 +724,12 @@ export function createOverworldView(o: Opts): OverworldView | null {
       camera.position.copy(look3).add(offset); camera.lookAt(look3.x, look3.y + 0.9 * (1 - zoom), look3.z - 4.2 + zoom * 3.4);
     }
     // the sky, the weather and everything that lives in it
-    worldSky.tick(dt); showSky();
+    worldSky.tick(Math.min(0.5, raw)); showSky();
     const now = worldSky.now;
     U.uTime.value = t;
     U.uWind.value = o.reduced ? 0 : now.wind;
     U.uRain.value = o.reduced ? 0 : now.rain;
-    snowOn += (now.snow - snowOn) * Math.min(1, dt / 9); wetOn += (now.rain - wetOn) * Math.min(1, dt / (now.rain > wetOn ? 5 : 14)); // snow settles and puddles dry slowly
-    U.uSnow.value = snowOn; U.uWet.value = wetOn;
+    U.uSnow.value = worldSky.settled; U.uWet.value = worldSky.wet;
     if (hero) U.uHero.value.copy(hero.holder.position);
     if (worldSky.kind === 'storm' && now.rain > 0.8 && !o.reduced) { // one soft flash, then thunder; never a strobe
       nextBolt -= dt;
@@ -739,8 +738,9 @@ export function createOverworldView(o: Opts): OverworldView | null {
     flash = Math.max(0, flash - dt * 1.8);
     const night = daylight.set(worldSky.hour, now, look3, camera.position, flash * flash * 0.6);
     WINDOW.emissiveIntensity = night * 1.6;
+    const shut = greyCache.get(WINDOW) as THREE.MeshStandardMaterial | undefined; if (shut) shut.emissiveIntensity = night * 0.8; // windows of locked places
     life.root.visible = !o.reduced;
-    if (!o.reduced) life.tick(t, dt, now, night, look3, hero?.holder.position ?? null);
+    life.tick(t, dt, now, night, look3, hero?.holder.position ?? null, o.reduced);
     let shore = 9; if (hero) for (const w of spots.water) shore = Math.min(shore, w.distanceTo(hero.holder.position));
     ambience.tick(dt, { wind: Math.min(1, now.wind / 2), water: Math.max(0, 1 - shore / 6), rain: now.rain, night, birds: (1 - night) * (1 - now.rain) * (1 - now.snow * 0.8) });
     for (const m of marks) {
@@ -771,7 +771,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
     scene.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
     pmrem.dispose(); renderer.dispose(); canvas.remove(); labelLayer.remove();
   }
-  if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) (window as unknown as { __wa3dow: unknown }).__wa3dow = { scene, camera, renderer, frame, worldSky, setZoom: (z: number) => { zoom = zoomTo = z; }, settle: () => { snowOn = worldSky.now.snow; wetOn = worldSky.now.rain; } };
+  if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) (window as unknown as { __wa3dow: unknown }).__wa3dow = { scene, camera, renderer, frame, worldSky, setZoom: (z: number) => { zoom = zoomTo = z; }, settle: () => { worldSky.settled = worldSky.now.snow; worldSky.wet = worldSky.now.rain; } };
   return {
     actors(hp, pp, instant = false) { moveActor(hero, hp, instant); moveActor(buddy, pp, instant); },
     dispose,

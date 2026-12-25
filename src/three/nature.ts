@@ -113,13 +113,15 @@ const CHANNEL: Record<Kind, [string, number, number]> = { // where the texture i
   rock: ['uTexA|b', 0.55, 0.05], peak: ['uTexA|b', 0.4, 0.09], far: ['uTexA|b', 0.13, 0.25], leaf: ['uTexB|r', 0.8, 0.04], wood: ['uTexB|g', 0.8, 0.012],
   roof: ['uTexB|b', 0.8, 0.02], brick: ['uTexB|a', 0.7, 0.016], plaster: ['uTexA|a', 0.7, 0.004],
 };
-const skins = new Map<string, THREE.MeshStandardMaterial>();
+/** Kept only as long as the plain material they came from. */
+const skins = new WeakMap<THREE.Material, Map<string, THREE.MeshStandardMaterial>>();
 const depths = new Map<string, THREE.MeshDepthMaterial>();
 
 /** A textured copy of a plain material. `sway` lets the wind move it (its mesh needs an aSway attribute). */
 export function skin(base: THREE.MeshStandardMaterial, kind: Kind, sway = false): THREE.MeshStandardMaterial {
-  const id = `${base.uuid}|${kind}|${sway}`;
-  let m = skins.get(id);
+  const id = `${kind}|${sway}`, mine = skins.get(base) ?? new Map<string, THREE.MeshStandardMaterial>();
+  skins.set(base, mine);
+  let m = mine.get(id);
   if (m) return m;
   m = base.clone();
   const [src, scale, depth] = CHANNEL[kind], [tex, ch] = src.split('|');
@@ -140,7 +142,7 @@ export function skin(base: THREE.MeshStandardMaterial, kind: Kind, sway = false)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = waBump(normal, waT * ${depth.toFixed(4)});`);
   };
   m.customProgramCacheKey = () => `wa-${kind}-${sway}`;
-  skins.set(id, m);
+  mine.set(id, m);
   return m;
 }
 /** Shadows of swaying plants sway too. */

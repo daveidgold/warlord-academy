@@ -71,6 +71,9 @@ export class WorldSky {
   kind: WeatherKind = 'clear';
   /** The weather as it looks right now; it eases towards `kind`. */
   now: Sky = { ...WEATHER.clear };
+  /** Snow lying on the ground and how wet it is. They follow the weather slowly, and stay when the map is redrawn. */
+  settled = 0;
+  wet = 0;
   private left = 60;
 
   constructor(private random: () => number = Math.random) {}
@@ -82,6 +85,7 @@ export class WorldSky {
     const first = !this.land;
     this.land = land;
     this.set(first ? 'clear' : nextWeather(land, null, this.random), true);
+    this.settled = this.now.snow; this.wet = this.now.rain;
   }
   set(kind: WeatherKind, instant = false) {
     this.kind = kind;
@@ -94,6 +98,8 @@ export class WorldSky {
     if (this.left <= 0) this.set(nextWeather(this.land, this.kind, this.random));
     const to = WEATHER[this.kind], k = 1 - Math.exp(-dt / 2.5);
     for (const f of ['cloud', 'rain', 'snow', 'wind', 'mist'] as const) this.now[f] += (to[f] - this.now[f]) * k;
+    this.settled += (this.now.snow - this.settled) * Math.min(1, dt / 9);
+    this.wet += (this.now.rain - this.wet) * Math.min(1, dt / (this.now.rain > this.wet ? 5 : 14));
   }
   /** Skip ahead to the next part of the day. */
   nextTime() { this.seconds = secondsAt(TIMES[(timeIndex(this.hour) + 1) % TIMES.length].jump); }

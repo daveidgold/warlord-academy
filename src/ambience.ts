@@ -30,6 +30,9 @@ export function createAmbience() {
     loops.rain = loop('highpass', 2400, 0.3, 0.05, 300);
   }
   const nodes: AudioScheduledSourceNode[] = [];
+  // frames stop while the tab is hidden but audio does not, so go quiet right away; the next tick brings it back
+  const onHide = () => { if (document.hidden && ctx && master) master.gain.setTargetAtTime(0, ctx.currentTime, 0.1); };
+  document.addEventListener('visibilitychange', onHide);
   function chirp(from: number, to: number, at: number, dur: number, vol: number, pan: number) {
     if (!ctx || !master) return;
     const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain(), p = ctx.createStereoPanner();
@@ -75,6 +78,7 @@ export function createAmbience() {
       s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + 3.3);
     },
     stop() {
+      document.removeEventListener('visibilitychange', onHide);
       if (!ctx || !master) return;
       const m = master, t = ctx.currentTime; m.gain.setTargetAtTime(0, t, 0.15);
       for (const n of nodes) n.stop(t + 1);

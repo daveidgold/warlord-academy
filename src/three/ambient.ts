@@ -178,7 +178,7 @@ export function createLife(scene: THREE.Scene, land: string, spots: Spots, land3
   // warm lamps by the houses, only lit at night
   const lamps = Array.from({ length: 5 }, (_, i) => {
     const l = new THREE.PointLight('#ffb45a', 0, 4.5, 1.6), at = spots.lamps[Math.floor((i * spots.lamps.length) / 5)];
-    if (at) l.position.copy(at); root.add(l); return l;
+    if (at) l.position.copy(at); scene.add(l); return l;
   });
 
   const rain = falling(2600, 0.012, 0.42, `
@@ -208,7 +208,9 @@ export function createLife(scene: THREE.Scene, land: string, spots: Spots, land3
   const v = new THREE.Vector3();
   return {
     root,
-    tick(t: number, dt: number, sky: Sky, night: number, look3: THREE.Vector3, hero: THREE.Vector3 | null) {
+    tick(t: number, dt: number, sky: Sky, night: number, look3: THREE.Vector3, hero: THREE.Vector3 | null, reduced = false) {
+      lamps.forEach((l, i) => { l.intensity = spots.lamps.length ? night * (1 - sky.snow * 0.45) * (2.1 + Math.sin(t * 7 + i * 2) * 0.25 + Math.sin(t * 13 + i) * 0.15) : 0; });
+      if (reduced) return; // only the lamps, everything else here moves
       const wet = Math.max(sky.rain, sky.snow * 0.8), light = 1 - night * 0.55;
       for (const f of [rain, snow, leaves, glow]) f.uniforms.mid.value.copy(look3);
       rain.uniforms.amount.value = sky.rain; rain.uniforms.light.value.setScalar(light); rain.m.visible = sky.rain > 0.02;
@@ -250,11 +252,10 @@ export function createLife(scene: THREE.Scene, land: string, spots: Spots, land3
         if (f.t > 2) f.t = -1.5 - R() * 6;
       }
       for (const p of smoke) {
-        const k = (t * 0.16 + p.ph) % 1;
+        const k = (((t * 0.16 + p.ph) % 1) + 1) % 1;
         p.s.position.set(p.at.x + k * k * 0.9 * sky.wind + Math.sin(k * 7 + p.ph * 9) * 0.05, p.at.y + k * 1.1, p.at.z + k * k * 0.25 * sky.wind);
         p.s.scale.setScalar(0.12 + k * 0.42); p.s.material.opacity = Math.min(1, k * 8) * (1 - k) * 0.55; p.s.material.color.setScalar(0.35 + 0.55 * light);
       }
-      lamps.forEach((l, i) => { l.intensity = spots.lamps.length ? night * (1 - sky.snow * 0.45) * (2.1 + Math.sin(t * 7 + i * 2) * 0.25 + Math.sin(t * 13 + i) * 0.15) : 0; });
     },
   };
 }

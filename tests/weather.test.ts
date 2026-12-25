@@ -48,7 +48,10 @@ describe('weather', () => {
   });
   it('keeps its weather when you come back from a battle', () => {
     const w = new WorldSky(() => 0.5);
-    w.enter('olympos'); w.set('storm'); w.enter('olympos');
-    expect(w.kind).toBe('storm');
+    w.enter('olympos'); w.set('snow'); for (let i = 0; i < 300; i++) w.tick(0.1);
+    const lying = w.settled;
+    expect(lying).toBeGreaterThan(0.8);
+    w.enter('olympos');
+    expect(w.kind).toBe('snow'); expect(w.settled).toBe(lying);
   });
 });
