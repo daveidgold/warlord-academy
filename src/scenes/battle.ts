@@ -198,15 +198,17 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     setCam(Math.max(1, zoom * userZoom), cx, cy - 20, ms);
   };
   const camReset = (ms = 600) => { if (view) view.reset(ms); else if (fancy) setCam(userZoom, cam.offsetWidth / 2, cam.offsetHeight / 2, ms); };
-  if (fancy && !view) {
+  // classic zoom (wheel / pinch); the 3D board has its own, and these wake up if it falls back mid-battle
+  if (fancy) {
     stage.addEventListener('wheel', (e) => {
+      if (view) return;
       e.preventDefault();
       userZoom = Math.max(1, Math.min(2, userZoom * (e.deltaY < 0 ? 1.1 : 0.9)));
       camReset(200);
     }, { passive: false });
     let pinch = 0;
     stage.addEventListener('touchmove', (e) => {
-      if (e.touches.length !== 2) return;
+      if (view || e.touches.length !== 2) return;
       const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
       if (pinch) { userZoom = Math.max(1, Math.min(2, userZoom * (d / pinch))); camReset(0); }
       pinch = d;
@@ -846,7 +848,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
           if (amt) showHits([{ target: u, amount: amt, kind: 'heal' }]);
         }
         if (it.stats.mp) { sfx.heal(); gainMp(u, it.stats.mp); }
-        if (it.ward) { sfx.heal(); addStatus(u, 'ward', 3); float(u, '🔮 Ward', 'status'); draw(); }
+        // 4: one count goes at the end of this (the drinker's own) turn, like self-cast ward skills
+        if (it.ward) { sfx.heal(); addStatus(u, 'ward', 4); float(u, '🔮 Ward', 'status'); draw(); }
         say(`${u.def.name} uses a ${it.name}.`);
         store(save);
         return 'acted';
