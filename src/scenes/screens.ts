@@ -266,13 +266,14 @@ function settingsCard(rerender: () => void): HTMLElement {
       h('button', { class: smart ? 'primary' : '', onclick: () => { setSetting('aiLevel', 'smart'); rerender(); } }, 'Smart'),
       h('button', { class: !smart ? 'primary' : '', onclick: () => { setSetting('aiLevel', 'easy'); rerender(); } }, 'Easy')),
     h('h3', {}, '🎨 Battle graphics'),
-    h('p', { class: 'sub' }, settings().graphics === 'simple' ? 'Simple: flat board, best for older devices.' : '3D: tilted battlefield with animated cartoon animals.'),
+    h('p', { class: 'sub' }, settings().graphics === 'simple' ? 'Simple: flat board, best for older devices.' : settings().graphics === 'classic' ? 'Classic: the tilted board with drawn cartoon animals.' : '3D: a 3D world map and battlefield with 3D characters. Drag to turn the battle camera.'),
     h('div', { class: 'row' },
-      h('button', { class: settings().graphics !== 'simple' ? 'primary' : '', onclick: () => { setSetting('graphics', 'fancy'); rerender(); } }, '3D'),
+      h('button', { class: settings().graphics === 'fancy' ? 'primary' : '', onclick: () => { setSetting('graphics', 'fancy'); rerender(); } }, '3D'),
+      h('button', { class: settings().graphics === 'classic' ? 'primary' : '', onclick: () => { setSetting('graphics', 'classic'); rerender(); } }, 'Classic'),
       h('button', { class: settings().graphics === 'simple' ? 'primary' : '', onclick: () => { setSetting('graphics', 'simple'); rerender(); } }, 'Simple')),
     settings().graphics !== 'simple' ? h('label', { class: 'auto-read' },
       h('input', { type: 'checkbox', ...(settings().camera !== false ? { checked: true } : {}), onchange: (e: Event) => setSetting('camera', (e.target as HTMLInputElement).checked) }),
-      ' Camera follows the action (scroll or pinch to zoom)') : '');
+      ' Camera follows the action (scroll or pinch to zoom, drag to turn in 3D)') : '');
 }
 
 function academy(s: Save, title = 'Free Peoples Academy', icon = '🏫'): void {
