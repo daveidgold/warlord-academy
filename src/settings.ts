@@ -9,7 +9,8 @@ export interface Settings {
   voiceMode: 'recorded' | 'device';
   /** How clever enemies are. */
   aiLevel: 'smart' | 'easy';
-  graphics: 'fancy' | 'simple';
+  /** fancy: the 3D board; classic: the older tilted board; simple: flat board for old devices. */
+  graphics: 'fancy' | 'classic' | 'simple';
   camera: boolean;
 }
 

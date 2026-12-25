@@ -16,6 +16,8 @@ import { XP, battleSkills, jobOf, levelFor, unitDefFor, variantOf, wornTalents }
 import { STATUS, Skill, Status } from '../data/skills';
 import { SkillResult, addStatus, affected, resolveSkill, skillRange, skillTargets, statusEnd, statusStart, stepBehind } from '../battle/skills';
 import { hasSprite, spriteSvg } from '../art/sprites';
+import { BattleView, Look, createBattleView } from '../three/view';
+import { hasModel } from '../three/chars';
 import { heroPortrait } from '../art/portraits';
 import { ITEMS, ITEM_LIST } from '../gear/items';
 import { FOCUS_GAIN, getMp, mpMax, setMp, teamIds } from '../mp';
@@ -70,6 +72,8 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
 
   // ---------- view ----------
   const fancy = settings().graphics !== 'simple';
+  /** The real 3D board (three.js); null in classic and simple modes or without WebGL. */
+  let view: BattleView | null = null;
   const board = h('div', { class: `board${def.theme ? ' theme-' + def.theme : ''}${fancy ? ' tilt' : ''}`, style: `--w:${b.w};--h:${b.h}` });
   const tiles: HTMLElement[][] = [];
   for (let y = 0; y < b.h; y++) {
@@ -116,6 +120,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   const cam = h('div', { class: 'cam' }, board, ...(fancy ? [layer] : []));
   const stage = h('div', { class: `stage${fancy ? ' tilt' : ''}` }, cam);
   const project = (fx: number, fy: number) => {
+    if (view) return view.project(fx, fy);
     const sr = cam.getBoundingClientRect();
     // Read the camera scale as it is right now: it may still be gliding to its new zoom.
     const camScale = (cam.offsetWidth && sr.width / cam.offsetWidth) || 1;
@@ -130,7 +135,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, w: p.w + (q.w - p.w) * t, h: p.h + (q.h - p.h) * t });
     return lerp(lerp(c(x0, y0), c(x1, y0), tx), lerp(c(x0, y1), c(x1, y1), tx), ty);
   };
-  const tileBase = () => tiles[b.h - 1][0].offsetWidth || 1;
+  const tileBase = () => (view ? view.tileBase() : tiles[b.h - 1][0].offsetWidth || 1);
   const pos = (el: HTMLElement, fx: number, fy: number) => {
     el.style.setProperty('--x', String(fx));
     el.style.setProperty('--y', String(fy));
@@ -144,6 +149,18 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
     el.style.zIndex = String(10 + Math.round(fy * 10));
   };
   if (fancy) addEventListener('resize', () => draw());
+  if (fancy && settings().graphics !== 'classic') {
+    const look3d = (u: Unit): Look => {
+      const key = u.team === 'ally' ? u.key : undefined;
+      const v = key && key !== 'hero' ? variantOf(save, key) : undefined;
+      return { model: hasModel(u.def.id) ? u.def.id : undefined, gear: key ? { ...(save.equipment?.[key] ?? {}) } : {}, svg: artFor(u) || undefined, emoji: u.def.emoji, filter: v?.filter };
+    };
+    view = createBattleView({
+      stage, b, theme: def.theme, seed: hashId(def.id), tiles, sprites, look: look3d, reduced: reducedMotion(),
+      moved: () => { for (const u of b.units) { const el = sprites.get(u.uid); if (el) pos(el, u.x, u.y); } },
+    });
+    if (view) stage.classList.add('three');
+  }
 
   // ---------- camera ----------
   const camOn = () => fancy && settings().camera !== false && !reducedMotion();
@@ -161,12 +178,13 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   /** Point the camera at some units. */
   const focus = (units: Unit[], zoom = 1.3, ms = 600) => {
     if (!camOn()) return;
+    if (view) { view.focus(units, zoom, ms); return; }
     const ps = units.map((u) => project(u.x, u.y));
     const cx = ps.reduce((t, p) => t + p.x, 0) / ps.length, cy = ps.reduce((t, p) => t + p.y, 0) / ps.length;
     setCam(Math.max(1, zoom * userZoom), cx, cy - 20, ms);
   };
-  const camReset = (ms = 600) => { if (fancy) setCam(userZoom, cam.offsetWidth / 2, cam.offsetHeight / 2, ms); };
-  if (fancy) {
+  const camReset = (ms = 600) => { if (view) view.reset(ms); else if (fancy) setCam(userZoom, cam.offsetWidth / 2, cam.offsetHeight / 2, ms); };
+  if (fancy && !view) {
     stage.addEventListener('wheel', (e) => {
       e.preventDefault();
       userZoom = Math.max(1, Math.min(2, userZoom * (e.deltaY < 0 ? 1.1 : 0.9)));
@@ -282,6 +300,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
       const mpf = el.querySelector('.mpfill') as HTMLElement | null;
       if (mpf && u.maxMp) mpf.style.width = `${(100 * (u.mp ?? 0)) / u.maxMp}%`;
     }
+    view?.sync();
   };
   const say = (msg: string) => {
     log.prepend(h('div', {}, msg));
@@ -395,6 +414,7 @@ export async function runBattle(save: Save, def: BattleDef): Promise<BattleResul
   // ---------- attack animations ----------
   /** A spot on a unit in layer pixels: `lift` is how high up its body (0 feet, 1 head), `fwd` how far towards where it faces. */
   const pt = (u: Unit, lift = 0.5, fwd = 0, toward?: Unit): Pt => {
+    if (view) return view.pt(u, lift, fwd, toward);
     const p = project(u.x, u.y), s = p.w / tileBase();
     const size = (sprites.get(u.uid)?.offsetWidth || tileBase()) * s;
     const dir = toward ? (sprites.get(u.uid)?.classList.contains('face-left') ? -1 : 1) : 1;
