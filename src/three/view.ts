@@ -180,8 +180,10 @@ export function createBattleView(o: Opts): BattleView | null {
     const holder = new THREE.Group();
     let body: THREE.Object3D, rig: Rig | undefined, card: THREE.Mesh | undefined, height = 1.2;
     if (look.model && MODELS[look.model]) {
-      rig = MODELS[look.model](look.gear ?? {});
-      body = rig.root; height = new THREE.Box3().setFromObject(rig.root).getSize(new THREE.Vector3()).y;
+      // a colour form (Silver Fox...) tints the model the way it tints the flat sprite
+      rig = MODELS[look.model]({ ...(look.gear ?? {}), tint: look.filter });
+      // flyers hover above their rest pose, so their tap target reaches that high too
+      body = rig.root; height = new THREE.Box3().setFromObject(rig.root).getSize(new THREE.Vector3()).y + (rig.fly ? 0.35 : 0);
     } else {
       const m = new THREE.MeshBasicMaterial({ transparent: false, alphaTest: 0.5, side: THREE.DoubleSide, color: '#f2f2f2' });
       card = new THREE.Mesh(cardGeo, m);

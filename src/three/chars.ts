@@ -158,7 +158,60 @@ function tailLong(r: Rig, b: Build, color: string, pts: V3[], rad = 0.035) {
 }
 
 // ------------------------------------------------------------------ gear
-export interface Gear { weapon?: string; armor?: string; charm?: string; /** Job id: dresses the character for it. */ job?: string }
+export interface Gear {
+  weapon?: string; armor?: string; charm?: string;
+  /** Job id: dresses the character for it. */
+  job?: string;
+  /** A colour form (Silver Fox, Albino Badger...): the same CSS filter the flat sprite uses. */
+  tint?: string;
+}
+
+type M3 = number[];
+/** The CSS filter functions the colour forms use, as sRGB colour steps (see the Filter Effects spec). */
+function filterSteps(css: string): ((c: [number, number, number]) => [number, number, number])[] {
+  const mul = (m: M3) => ([r, g, b]: [number, number, number]): [number, number, number] =>
+    [m[0] * r + m[1] * g + m[2] * b, m[3] * r + m[4] * g + m[5] * b, m[6] * r + m[7] * g + m[8] * b];
+  const steps: ((c: [number, number, number]) => [number, number, number])[] = [];
+  for (const [, fn, arg] of css.matchAll(/([a-z-]+)\(\s*([-\d.]+(?:%|deg)?)\s*\)/g)) {
+    const v = arg.endsWith('%') ? parseFloat(arg) / 100 : parseFloat(arg);
+    const k = 1 - Math.min(1, v);
+    if (fn === 'grayscale') steps.push(mul([0.2126 + 0.7874 * k, 0.7152 - 0.7152 * k, 0.0722 - 0.0722 * k, 0.2126 - 0.2126 * k, 0.7152 + 0.2848 * k, 0.0722 - 0.0722 * k, 0.2126 - 0.2126 * k, 0.7152 - 0.7152 * k, 0.0722 + 0.9278 * k]));
+    else if (fn === 'sepia') steps.push(mul([0.393 + 0.607 * k, 0.769 - 0.769 * k, 0.189 - 0.189 * k, 0.349 - 0.349 * k, 0.686 + 0.314 * k, 0.168 - 0.168 * k, 0.272 - 0.272 * k, 0.534 - 0.534 * k, 0.131 + 0.869 * k]));
+    else if (fn === 'saturate') steps.push(mul([0.213 + 0.787 * v, 0.715 - 0.715 * v, 0.072 - 0.072 * v, 0.213 - 0.213 * v, 0.715 + 0.285 * v, 0.072 - 0.072 * v, 0.213 - 0.213 * v, 0.715 - 0.715 * v, 0.072 + 0.928 * v]));
+    else if (fn === 'hue-rotate') {
+      const a = (v * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a);
+      steps.push(mul([0.213 + c * 0.787 - n * 0.213, 0.715 - c * 0.715 - n * 0.715, 0.072 - c * 0.072 + n * 0.928,
+        0.213 - c * 0.213 + n * 0.143, 0.715 + c * 0.285 + n * 0.14, 0.072 - c * 0.072 - n * 0.283,
+        0.213 - c * 0.213 - n * 0.787, 0.715 - c * 0.715 + n * 0.715, 0.072 + c * 0.928 + n * 0.072]));
+    } else if (fn === 'brightness') steps.push(([r, g, b]) => [r * v, g * v, b * v]);
+    else if (fn === 'contrast') steps.push(([r, g, b]) => [(r - 0.5) * v + 0.5, (g - 0.5) * v + 0.5, (b - 0.5) * v + 0.5]);
+  }
+  return steps;
+}
+/**
+ * Recolour everything built so far (body, fur, the character's own outfit) the way the flat
+ * sprite's CSS filter does. Glowing parts keep their colour. Materials are copied, never changed
+ * in place, because other characters share them.
+ */
+export function recolor(root: THREE.Object3D, css: string) {
+  const steps = filterSteps(css);
+  if (!steps.length) return;
+  const done = new Map<THREE.Material, THREE.Material>();
+  const clamp = (c: [number, number, number]) => c.map((x) => Math.min(1, Math.max(0, x))) as [number, number, number];
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !(m.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
+    let nm = done.get(m.material as THREE.Material);
+    if (!nm) {
+      const c = (m.material as THREE.MeshStandardMaterial).clone();
+      const rgb = c.color.getRGB({ r: 0, g: 0, b: 0 } as THREE.Color, THREE.SRGBColorSpace);
+      const out = steps.reduce((v, f) => clamp(f(v)), [rgb.r, rgb.g, rgb.b] as [number, number, number]);
+      c.color.setRGB(out[0], out[1], out[2], THREE.SRGBColorSpace);
+      done.set(m.material as THREE.Material, (nm = c));
+    }
+    m.material = nm;
+  });
+}
 
 function sword(hand: THREE.Group, tier: number) {
   const g = group(hand, 'weapon', [0, -0.02, 0.04]);
@@ -329,6 +382,8 @@ function jobGear(r: Rig, b: Build, job: string) {
   if (job === 'mystic') hat(r.head, R * 0.85, '#4a2a8a', '#f2c230', R * 0.7, '#ffe066');
 }
 function gearUp(r: Rig, b: Build, gear: Gear, who: 'hero' | 'animal') {
+  // colour form first, so it tints the animal and its own outfit but not the gear put on next
+  if (gear.tint) recolor(r.root, gear.tint);
   if (who === 'animal' && gear.job) jobGear(r, b, gear.job);
   const w = gear.weapon ?? '';
   const tier = /steel|eagle|starfall|moonstone/.test(w) ? 3 : /iron|long|moon/.test(w) ? 2 : 1;

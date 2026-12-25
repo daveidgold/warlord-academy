@@ -4,7 +4,7 @@ import { allPlaces, landOf } from '../data/countries';
 import { ITEMS } from '../gear/items';
 import { ensureGear } from '../gear/gear';
 import { STUDY_GAIN, activeTeam, addTeamMp, getMp, mpMax, teamFull, teamIds } from '../mp';
-import { heroEmoji, jobOf, learnable } from '../growth';
+import { heroEmoji, jobOf, learnable, variantOf } from '../growth';
 import { pickFor, recordFor } from '../parent';
 import { tutorHooks } from '../tutor';
 import { historyQuestion } from '../questions/history';
@@ -148,6 +148,7 @@ export function overworld(s: Save): void {
   if (fancy && settings().graphics === 'fancy') try {
     view = createOverworldView({
       host: viewport, def, reduced: reducedMotion(), partner: partnerId, lost: flatMap,
+      partnerGear: { ...(s.equipment?.[partnerId] ?? {}), job: jobOf(s, partnerId).id, tint: variantOf(s, partnerId)?.filter },
       hero: { ...(s.equipment?.hero ?? {}), job: jobOf(s, 'hero').id },
       places: POIS.map((p) => {
         const wp = placeById(p.place);

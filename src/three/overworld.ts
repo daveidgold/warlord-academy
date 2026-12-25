@@ -25,6 +25,8 @@ interface Opts {
   places: OwPlace[];
   hero: Gear;
   partner?: string;
+  /** The partner's job outfit and colour form. */
+  partnerGear?: Gear;
   reduced: boolean;
   /** The 3D map stopped working (its WebGL context was lost): show the flat map again. */
   lost?: () => void;
@@ -425,6 +427,9 @@ export function createOverworldView(o: Opts): OverworldView | null {
 
   // ---------- scenery, baked
   const batch = new Batch();
+  /** Invisible tap targets at bridge-deck height: a tap on the planks picks the bridge, not the river bed under it. */
+  const decks: THREE.Mesh[] = [];
+  const deckGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const placeAt = (obj: THREE.Object3D, x: number, y: number, dx = 0, dz = 0, lift = 0) => { obj.position.set(tx(x) + dx, heightOf(at(x, y)) + lift + obj.position.y, tz(y) + dz); batch.bake(obj); };
   const poiSet = new Set(def.pois.map((p) => `${p.x},${p.y}`));
   const treeKinds: Look['tree'][] = land === 'ironhold' ? ['pine', 'pine', 'olive'] : land === 'isles' ? ['bamboo', 'pine', 'bamboo'] : land === 'aurelia' ? ['cypress', 'cypress', 'olive'] : ['olive', 'cypress', 'olive'];
@@ -448,6 +453,8 @@ export function createOverworldView(o: Opts): OverworldView | null {
       for (const sx of [-0.38, 0.38]) bridge.add(M(box(0.04, 0.16, 1.02), mat('#6a4426'), [sx, 0.1, 0]));
       g.add(bridge); g.position.y = 0;
       g.position.set(tx(x), WATER_Y + 0.08, tz(y)); batch.bake(g);
+      const deck = new THREE.Mesh(deckGeo); deck.position.set(tx(x), WATER_Y + 0.1, tz(y)); deck.userData = { x, y }; deck.updateMatrixWorld();
+      decks.push(deck);
     } else if (c === ',' && !poiSet.has(`${x},${y}`)) {
       const g = new THREE.Group();
       for (let i = 0; i < 6; i++) g.add(M(new THREE.IcosahedronGeometry(0.045, 0), mat(look.flowers[Math.floor(r() * look.flowers.length)]), [(r() - 0.5) * 0.7, 0.05, (r() - 0.5) * 0.7]));
@@ -508,7 +515,7 @@ export function createOverworldView(o: Opts): OverworldView | null {
     return { rig, holder, from: new THREE.Vector3(), to: new THREE.Vector3(), t: 1, dur: 0.15, yaw: 0, yawTo: 0, walkPh: 0 };
   };
   type Actor = NonNullable<ReturnType<typeof mkActor>>;
-  const hero = mkActor('hero', o.hero), buddy = mkActor(o.partner, {});
+  const hero = mkActor('hero', o.hero), buddy = mkActor(o.partner, o.partnerGear ?? {});
   if (buddy) buddy.dur = 0.22;
   const standY = (x: number, y: number) => at(x, y) === '#' ? WATER_Y + 0.11 : Math.max(0, heightOf(at(x, y)));
   const ground3 = (p: { x: number; y: number }) => new THREE.Vector3(tx(p.x), standY(p.x, p.y), tz(p.y));
@@ -547,8 +554,10 @@ export function createOverworldView(o: Opts): OverworldView | null {
     ndc.set(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     let pt: THREE.Vector3 | undefined;
+    const deck = ray.intersectObjects(decks, false)[0];
     const hitMark = ray.intersectObjects(marks.map((m) => m.g), true)[0];
     if (hitMark) { let obj: THREE.Object3D | null = hitMark.object; while (obj && !marks.find((m) => m.g === obj)) obj = obj.parent; const mk = marks.find((m) => m.g === obj); if (mk) pt = ground3(mk.p.poi); }
+    if (!pt && deck) { const d = deck.object.userData as { x: number; y: number }; o.tile(d.x, d.y)?.dispatchEvent(new MouseEvent('click', { bubbles: true })); return; }
     if (!pt) pt = ray.intersectObject(ground, false)[0]?.point;
     if (!pt) return;
     const x = Math.round(pt.x + (W - 1) / 2), y = Math.round(pt.z + (H - 1) / 2);
