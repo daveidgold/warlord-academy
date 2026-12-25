@@ -69,7 +69,7 @@ describe('grantXp', () => {
     const ups = grantXp(s, { hero: xpToReach(2), fox: xpToReach(RARE_LEVEL), bear: 0 });
     const hero = ups.find((u) => u.id === 'hero')!;
     expect(hero.to).toBe(2);
-    expect(hero.newRoles.map((r) => r.id)).toEqual(['archer']);
+    expect(hero.newRoles.map((r) => r.id)).toEqual(['archer', 'healer']);
     const fox = ups.find((u) => u.id === 'fox')!;
     expect(fox.newForm?.tier).toBe('rare');
     expect(ups.find((u) => u.id === 'bear')).toBeUndefined();

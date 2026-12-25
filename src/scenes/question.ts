@@ -14,9 +14,12 @@ export interface Answer {
 export const usesNumberPad = (q: Question) =>
   q.subject === 'math' && q.level >= 3 && /^\d+$/.test(q.choices[q.answer]);
 
+/** Feedback lines for questions that don't power up a double-damage move. */
+export interface AskWords { right: string; hinted: string; wrong: string; hintNote: string; go?: string }
+
 /** Ask a question in a modal. */
 /** `who` is optional SVG markup of the character powering up, shown in the card's header. */
-export function ask(q: Question, moveName: string, tutor?: AskTutor, who = ''): Promise<Answer> {
+export function ask(q: Question, moveName: string, tutor?: AskTutor, who = '', words?: AskWords): Promise<Answer> {
   return new Promise((resolve) => {
     let hinted = false;
     let finished = false;
@@ -109,7 +112,7 @@ export function ask(q: Question, moveName: string, tutor?: AskTutor, who = ''): 
         hintBox.textContent = '💡 Two wrong answers are gone. Which one is right?';
       }
       hintBox.hidden = false;
-      hintBox.append(h('div', { class: 'sub' }, 'Using a hint still powers up, at 1.5× instead of 2×.'));
+      hintBox.append(h('div', { class: 'sub' }, words?.hintNote ?? 'Using a hint still powers up, at 1.5× instead of 2×.'));
       if (settings().autoRead && q.hint) speak([q.hint]);
     }
 
@@ -140,9 +143,9 @@ export function ask(q: Question, moveName: string, tutor?: AskTutor, who = ''): 
       el.querySelectorAll<HTMLButtonElement>('.pad button').forEach((b) => (b.disabled = true));
       (isRight ? sfx.correct : sfx.wrong)();
       const msg = isRight
-        ? hinted ? '⚡ Powered up! 1.5× damage!' : '⚡ POWERED UP! Double damage!'
-        : 'Not quite. Your move still lands, just weaker.';
-      const go = h('button', { class: 'primary', onclick: () => { stopSpeaking(); close(); resolve({ right: isRight, hinted }); } }, 'Strike! ▸');
+        ? hinted ? words?.hinted ?? '⚡ Powered up! 1.5× damage!' : words?.right ?? '⚡ POWERED UP! Double damage!'
+        : words?.wrong ?? 'Not quite. Your move still lands, just weaker.';
+      const go = h('button', { class: 'primary', onclick: () => { stopSpeaking(); close(); resolve({ right: isRight, hinted }); } }, words?.go ?? 'Strike! ▸');
       feedback.replaceChildren(
         h('div', { class: isRight ? 'result good' : 'result bad' }, msg),
         h('div', { class: 'explain' }, q.explain),

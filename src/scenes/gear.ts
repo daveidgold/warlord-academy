@@ -1,5 +1,6 @@
 import { ANIMALS, UnitDef } from '../data/units';
-import { baseDefFor, levelFor, variantOf } from '../growth';
+import { baseDefFor, jobOf, levelFor, variantOf } from '../growth';
+import { FAV_BONUS, isMagicWeapon } from '../data/jobs';
 import { EQUIP_SLOTS, EquipSlot, afterPaying, applyGear, buy, canBuy, canCraft, canEquip, canUpgrade, canUpgradeItem, count, craft, ensureGear, equip, maxMp, upgrade, upgradeItem } from '../gear/gear';
 import { BASE_MP, ITEMS, ITEM_LIST, Item, StatKey } from '../gear/items';
 import { Save, store } from '../state';
@@ -10,9 +11,9 @@ type Tab = 'team' | 'bag' | 'craft' | 'shop';
 let tab: Tab = 'team';
 let note = '';
 
-const STAT_ICON: Record<StatKey, string> = { hp: '❤️', atk: '⚔️', def: '🛡️', move: '👣', speed: '💨', range: '🎯', mp: 'MP' };
+const STAT_ICON: Record<StatKey, string> = { hp: '❤️', atk: '⚔️', def: '🛡️', move: '👣', speed: '💨', range: '🎯', mp: 'MP', mag: '🔮' };
 const SLOT_LABEL: Record<EquipSlot, string> = { weapon: '⚔️ Weapon', armor: '🛡️ Armor', charm: '✨ Charm' };
-const ORDER: StatKey[] = ['hp', 'atk', 'def', 'move', 'speed', 'range', 'mp'];
+const ORDER: StatKey[] = ['hp', 'atk', 'def', 'move', 'speed', 'range', 'mag', 'mp'];
 
 const fmt = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 const statText = (it: Item) =>
@@ -60,6 +61,7 @@ function statBlock(base: UnitDef, eq: Parameters<typeof applyGear>[1]): HTMLElem
   return h('div', { class: 'stat-block' },
     cell('hp', base.hp, g.hp), cell('atk', base.atk, g.atk), cell('def', base.def, g.def),
     cell('move', base.move, g.move), cell('speed', base.speed, g.speed), cell('range', base.range, g.range),
+    ...(g.mag ? [cell('mag', base.mag ?? 0, g.mag)] : []),
     cell('mp', BASE_MP, mpTotal));
 }
 
@@ -91,8 +93,8 @@ function picker(s: Save, unitId: string, def: UnitDef, slot: EquipSlot, change: 
     const eq = { ...(s.equipment?.[unitId] ?? {}), [slot]: it.id };
     const next = applyGear(def, eq);
     const parts: (Node | string)[] = [];
-    (['hp', 'atk', 'def', 'move', 'speed', 'range'] as const).forEach((k) => {
-      const d = next[k] - curDef[k];
+    (['hp', 'atk', 'def', 'move', 'speed', 'range', 'mag'] as const).forEach((k) => {
+      const d = (next[k] ?? 0) - (curDef[k] ?? 0);
       if (d) parts.push(h('span', { class: d > 0 ? 'up' : 'down' }, `${fmt(d)} ${STAT_ICON[k]} `));
     });
     const dm = maxMp(eq) - maxMp(s.equipment?.[unitId]);
@@ -104,12 +106,18 @@ function picker(s: Save, unitId: string, def: UnitDef, slot: EquipSlot, change: 
     h('div', { class: 'picker' },
       ...options.map((it) => h('button', { class: 'pick' + (it.id === cur ? ' current' : ''), onclick: () => {
         equip(s, unitId, slot, it.id); close(); change(`${def.name} equipped ${it.name}.`);
-      } }, h('b', {}, `${it.emoji} ${it.name}`, ` ×${count(s, it.id)}`), h('div', { class: 'sub' }, ...diffs(it)))),
+      } }, h('b', {}, `${it.emoji} ${it.name}`, ` ×${count(s, it.id)}`), h('div', { class: 'sub' }, ...diffs(it)),
+        it.kind && it.kind === jobOf(s, unitId).fav ? h('div', { class: 'sub fav' }, favText(s, unitId)) : null)),
       options.length === 0 ? h('p', { class: 'sub' }, 'Nothing to equip here yet. Craft or buy some gear!') : null),
     h('div', { class: 'row' },
       cur ? h('button', { onclick: () => { equip(s, unitId, slot, undefined); close(); change('Unequipped.'); } }, 'Unequip') : null,
       h('button', { class: 'primary', onclick: close }, 'Close')));
 }
+
+const favText = (s: Save, unitId: string) => {
+  const j = jobOf(s, unitId);
+  return `💛 ${j.name} favourite: +${isMagicWeapon(j.fav) ? `${FAV_BONUS.mag} 🔮` : `${FAV_BONUS.atk} ⚔️`} more`;
+};
 
 const itemCard = (it: Item, extra: (Node | null)[], owned?: number) =>
   h('div', { class: 'card item-card' },

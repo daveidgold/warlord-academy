@@ -24,6 +24,9 @@ export interface Save {
   heroRole?: string; // legacy: hero job id (kept in sync with jobs.hero)
   jobs?: Record<string, string>; // current job by unit id
   jp?: Record<string, Record<string, number>>; // job points by unit id, then job id
+  learned?: Record<string, string[]>; // skill and talent ids bought with job points, by unit id
+  second?: Record<string, string>; // second job whose skills come along, by unit id
+  talents?: Record<string, string[]>; // talents being worn, by unit id
   parent?: import('./parent').ParentSettings; // parent corner settings and custom lists
   log?: import('./parent').LogEntry[]; // recent answers for the parent report
   profiles?: Record<string, import('./tutor/types').LearnerProfile>; // learner profile per player

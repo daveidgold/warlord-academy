@@ -1,13 +1,15 @@
 export type Effect = 'none' | 'area' | 'heal' | 'stun' | 'pierce';
 
 /** How a power looks when used. */
-export type Element = 'fire' | 'thunder' | 'nature' | 'spirit' | 'light' | 'shadow';
+export type Element = 'fire' | 'frost' | 'thunder' | 'nature' | 'spirit' | 'light' | 'shadow' | 'star';
 
 export interface PowerMove {
   name: string;
   desc: string;
   effect: Effect;
   element?: Element;
+  /** Emoji of a spirit animal that appears when it is used. */
+  spirit?: string;
 }
 
 export interface UnitDef {
@@ -22,6 +24,10 @@ export interface UnitDef {
   range: number;
   speed: number;
   flying?: boolean;
+  /** Magic power: added to spells instead of plain attacks. */
+  mag?: number;
+  /** Moves over water, rocks and cliffs like a flyer (a talent). */
+  floats?: boolean;
   /** Chance in % to block a hit from the front. Defaults to 3 × defense. */
   block?: number;
   power: PowerMove;
