@@ -769,7 +769,11 @@ export function createOverworldView(o: Opts): OverworldView | null {
     if (disposed) return; disposed = true;
     renderer.setAnimationLoop(null); ro.disconnect(); ambience.stop(); skyBar.remove();
     scene.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
-    pmrem.dispose(); renderer.dispose(); canvas.remove(); labelLayer.remove();
+    for (const m of [ground.material, water.material, grass]) m.dispose();
+    deepTex.dispose(); daylight.sun.dispose();
+    pmrem.dispose(); renderer.dispose();
+    renderer.forceContextLoss(); // give the graphics memory back now, not whenever the browser gets round to it
+    canvas.remove(); labelLayer.remove();
   }
   if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) (window as unknown as { __wa3dow: unknown }).__wa3dow = { scene, camera, renderer, frame, worldSky, setZoom: (z: number) => { zoom = zoomTo = z; }, settle: () => { worldSky.settled = worldSky.now.snow; worldSky.wet = worldSky.now.rain; } };
   return {
