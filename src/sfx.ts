@@ -14,6 +14,9 @@ function ac(): AudioContext | null {
   }
 }
 
+/** The game's audio, or null while sound is off. */
+export const audio = ac;
+
 function tone(freq: number, dur: number, opts: { type?: OscillatorType; vol?: number; at?: number; slide?: number } = {}) {
   const a = ac();
   if (!a) return;

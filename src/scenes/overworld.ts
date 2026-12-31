@@ -142,7 +142,7 @@ export function overworld(s: Save): void {
   const flatMap = () => {
     const v = view; view = null;
     try { v?.dispose(); } catch { /* its graphics context is already gone */ }
-    viewport.querySelectorAll('canvas.ow3d, .ow3d-labels').forEach((n) => n.remove());
+    viewport.querySelectorAll('canvas.ow3d, .ow3d-labels, .ow3d-sky').forEach((n) => n.remove());
     viewport.classList.remove('three');
   };
   if (fancy && settings().graphics === 'fancy') try {
@@ -180,7 +180,7 @@ export function overworld(s: Save): void {
       h('button', { class: 'small team-open', onclick: () => { if (busy) return; leave(); teamScreen(s, () => worldMapReturn(s)); } }, '🧑‍🤝‍🧑 Team and jobs', ready ? h('span', { class: 'pts' }, '📖 New skill!') : '')),
     viewport,
     toast,
-    h('p', { class: 'hint' }, `${nextHint(s)} · Walk with arrow keys or tap a spot.`),
+    h('p', { class: 'hint' }, `${nextHint(s)} · Walk with arrow keys or tap a spot.${view ? ' Scroll to look closer.' : ''}`),
   ));
 
   // The partner animal trails one step behind; start it on a free tile next to you.
